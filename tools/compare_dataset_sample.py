@@ -9,7 +9,7 @@ The cells (family x curve ball x seed) of the sample are built into a temporary 
 ``benchfea bench make-dataset`` -- generation, curve ball and the whole verification pipeline run
 again, without a cache -- and then
 
-* every cell of the sample must have the status and the task ids it has in ``data/tasks/manifest.json``;
+* every cell of the sample must have the status and the task ids it has in ``data/answers/manifest.json``;
 * every task, model and answers file written must equal the committed file byte for byte.
 
 The answers files record the versions of python, numpy, scipy and the two foreign solvers they were
@@ -59,7 +59,7 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
 
     data = Path(args.data)
-    committed = json.loads((data / "tasks" / "manifest.json").read_text(encoding="utf-8"))
+    committed = json.loads((data / "answers" / "manifest.json").read_text(encoding="utf-8"))
     env = dict(os.environ)
     for var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
         env.setdefault(var, "1")
@@ -74,7 +74,7 @@ def main(argv=None) -> int:
             print(p.stdout + p.stderr)
             print("the sample could not be built")
             return 1
-        sample = json.loads((Path(tmp) / "tasks" / "manifest.json").read_text(encoding="utf-8"))
+        sample = json.loads((Path(tmp) / "answers" / "manifest.json").read_text(encoding="utf-8"))
         if sample["versions"] != committed["versions"]:
             print("versions differ -- committed:", committed["versions"])
             print("                   this run: ", sample["versions"])

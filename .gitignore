@@ -6,6 +6,12 @@ dist/
 # User-supplied, non-redistributable data (e.g. the AISC Shapes Database) never enters the repo.
 data/user/*
 !data/user/README.md
+# ... and never from anywhere else in the tree, under the names it usually has (the file as supplied
+# by AISC, the name this project asks for, exports of it).
+aisc-shapes-database*
+*[Ss][Hh][Aa][Pp][Ee]160*
+*[Ss]hapes[-_ ][Dd]atabase*.xls*
+*[Ss]hapes[-_ ][Dd]atabase*.csv
 # Output of the commands in README.md and examples/*.md
 /out/
 /*.results.json

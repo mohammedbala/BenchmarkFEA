@@ -1,0 +1,89 @@
+{
+ "name": "aisc-commentary/case-2-us-with-shear-p100",
+ "formatVersion": "1.0.0",
+ "units": {
+  "force": "kip",
+  "length": "in"
+ },
+ "conventions": {
+  "verticalAxis": "Z"
+ },
+ "nodes": {
+  "a": {
+   "x": 0.0,
+   "y": 0.0,
+   "z": 0.0
+  },
+  "b": {
+   "x": 0.0,
+   "y": 0.0,
+   "z": 336.0
+  }
+ },
+ "supports": {
+  "a": {
+   "type": "fixed"
+  },
+  "b": {
+   "dofs": {
+    "uy": "fixed",
+    "rx": "fixed",
+    "rz": "fixed"
+   }
+  }
+ },
+ "materials": {
+  "M": {
+   "E": 29000.0,
+   "G": 11200.0
+  }
+ },
+ "sections": {
+  "S": {
+   "type": "standard",
+   "shape": "W14X48",
+   "description": "the shape named by the source; properties from the user's shapes database at run time (model.template.json)"
+  }
+ },
+ "members": {
+  "m": {
+   "i": "a",
+   "j": "b",
+   "section": "S",
+   "material": "M"
+  }
+ },
+ "loadCases": {
+  "T": {
+   "loads": [
+    {
+     "type": "nodal",
+     "node": "b",
+     "Fx": 1.0
+    }
+   ]
+  },
+  "P": {
+   "loads": [
+    {
+     "type": "nodal",
+     "node": "b",
+     "Fz": -1.0
+    }
+   ]
+  }
+ },
+ "combinations": {
+  "C": {
+   "factors": {
+    "T": 1.0,
+    "P": 100.0
+   },
+   "analysisType": "secondOrder"
+  }
+ },
+ "analysis": {
+  "shearDeformation": true,
+  "resultStations": 3
+ }
+}

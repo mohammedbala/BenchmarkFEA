@@ -59,6 +59,14 @@ is left the case is `unavailable` and nothing is served for it. No tolerance is 
 quarantined reference is used; a skip entry reads
 `{"attempt", "generatorSeed", "stage": "generate" | "curve-ball" | "verify", "category", "reason"}`.
 
+**Key of a case.** `tasks.case_key` holds what a case is a function of: family, curve ball, seed,
+difficulty and the versions of the task code, the generator, the curve balls and the engine, plus
+`designCoverage` — a digest of the set of clause items that the tier-F registry counts as covered
+(`benchfea.verify.coverage_digest`). Which design results are verified references depends on that
+set, so the cache entry and the task ids of a case change with it; the generator seeds above do not,
+so the same base models are drawn. Task ids are the first 14 hex digits of a SHA-256 of the key, the
+task type and the mode.
+
 What this means in numbers for the dataset of this repository is in section 8.
 
 ## 2. Task types
@@ -99,8 +107,9 @@ largest moment along a member (fewer if the model has fewer).
 `bucklingFactor` and `designRatio` are asked for only when the verified reference contains them.
 A model with a buckling analysis cannot pass tier C, so `bucklingFactor` is never asked for with
 the present pipeline. `designRatio` is added to a predict task when the design results of the
-given model are verified (tier F) — the member whose governing ratio the curve ball moved most;
-few generated models qualify (section 9; 5 predict tasks of the dataset).
+given model are verified (tier F) — the member whose governing ratio the curve ball moved most.
+Which generated models qualify depends on the limit states they use (section 9); the count of such
+tasks in the dataset is in section 8 ("Design results").
 
 Answer: `{"values": {"q1": 0.0123, "q2": -4.5, ...}}` in the units of the file.
 
@@ -152,6 +161,14 @@ they are chosen among the significant results of the intended design (the model 
 none). Their target values are not given. Values are compared physically: a repaired model written in other units is the same
 structure.
 
+Where the design results of the intended design are verified too (tier F), two things are added:
+the criterion that every design check of the submitted model passes, and — under the same 15 %
+rule, measured relative to the larger of the two ratios — the governing design ratio of the design
+member that the curve ball moved most. A ratio the curve ball did not move that far is not named
+(the model as given would earn credit on it without a repair). A design-only curve ball changes no
+analysis result, so its repair task consists of that design ratio alone, and is not served when no
+governing ratio moved by 15 %.
+
 A repair task needs the reference of the intended (base) model to be verified.
 
 ### 2.4 design
@@ -171,12 +188,16 @@ section).
   reference; (2) group by group, in file order, the lightest feasible section with the other groups
   unchanged; (3) repeat until a pass changes nothing (at most 4 passes). **It is not a proven
   optimum**; the search moves a group as a whole, so a submission that sizes members individually
-  can be lighter (the score is capped at 1).
+  can be lighter (the score is capped at 1). The search tries the lightest sections first, and a
+  frame that is too light for a second-order analysis is refused as beyond its critical load; for
+  these trials the engine is asked for the verdict only (`benchfea.solve.nonlinear.verdict_only`:
+  the same refusal, without the bisection for the buckling factor). On a large second-order frame the
+  search still takes minutes; a build keeps its trial verdicts and its result in the cache directory.
 
 A design task is served only if the design results of the given model **and** of the reference
-design are verified. With the present tier-F coverage few models qualify (section 9): the dataset
-contains 2 design tasks (on continuous beams); the other code paths are tested with a test device
-that counts every clause item as covered (`tests/bench_helpers.py`).
+design are verified. With the present tier-F coverage the models that qualify are those whose
+members use only covered limit states (section 9); how many design tasks the dataset holds, and in
+which families, is in section 8 ("Design results" and the composition tables).
 
 ## 3. What each task type needs to be served
 
@@ -184,7 +205,7 @@ that counts every clause item as covered (`tests/bench_helpers.py`).
 |---|---|---|---|
 | predict | yes | no (no results) | design ratio only; needs verified design results |
 | diagnose | yes | yes (mechanism matched to the verified diagnosis) | needs verified design results |
-| repair | if the base reference is verified | if the base reference is verified | needs verified base design results |
+| repair | if the base reference is verified | if the base reference is verified | needs verified base design results and a governing design ratio moved by at least 15 % |
 | design | needs verified design results | no | needs verified design results |
 
 `tasks.task_types_for(case)` gives the reason for each type that cannot be served.
@@ -432,13 +453,26 @@ benchfea bench make-dataset --out my-dataset --seeds 0,1,4 --workers 4 --cache /
 The layout under the output directory, shown for the committed dataset in `data/`:
 
 ```
-data/tasks/manifest.json                       counts, every task, every cell, the quarantine log, versions
+data/tasks/manifest.json                       public manifest: versions, counts, the list of tasks
 data/tasks/{train,heldout}/<id>.task.json      public: statement, answer format, quantities / criteria
 data/tasks/{train,heldout}/<id>.model.json     public: the input file of the task (one line of JSON)
+data/answers/manifest.json                     hidden: the full manifest (curve ball, effect class and tiers
+                                               of every task, every cell, the quarantine log)
 data/answers/{train,heldout}/<id>.answers.json hidden: change record, reference solution, verification record
 data/CHECKS.json                               summaries of the two checks run after a build (not written by the build)
 data/QUARANTINE_NOTES.md                       written diagnoses of the attempts logged as disagreement
 ```
+
+The folder `tasks/` is what an agent may be given, as it is; `answers/` stays with the scorer. The
+build writes two manifests: the full one under `answers/` (`dataset.load_manifest(root, full=True)`),
+and the public one under `tasks/`, derived from it by an allow-list (`dataset.public_manifest`): per
+task the id, split, task type, mode, family, difficulty level, analysis order and file name, sorted by
+id (the build order follows the curve-ball registry), and counts that do not involve the hidden side.
+It names no curve ball, effect class, tier or cell and has no quarantine log.
+`dataset.hidden_side_under_tasks(root)` lists anything under `tasks/` that belongs to the hidden side
+(the curve-ball name of a file's own task, pieces of its change record, a hidden key or any curve-ball
+name in the public manifest, a stray file); a test runs it on the committed dataset and
+`tools/audit_dataset.py` stores its result.
 
 A **cell** is `(family, curve ball, seed, difficulty)`; `dataset.plan(seeds)` takes every family ×
 every curve ball × the seeds, with the difficulty level rotating over the levels of the family
@@ -454,10 +488,10 @@ repair) with the SHA-256 of the full results document; the full document is repr
 
 **The dataset in this repository** ([data/DATA_CARD.md](../data/DATA_CARD.md)). Every number
 below stands between `generated` markers and is written by `python3 tools/build_dataset_docs.py`
-from `data/tasks/manifest.json` and `data/CHECKS.json`; the test suite runs its `--check`.
+from `data/answers/manifest.json` (the full manifest) and `data/CHECKS.json`; the test suite runs its `--check`.
 
 <!-- generated:headline -->
-**748 verified tasks** from 263 verified cells of 528 (every family × every curve ball × seeds 0 and 4): 236 predict, 263 diagnose, 249 repair, 0 design; 348 train, 400 held-out.
+**962 verified tasks** from 292 verified cells of 528 (every family × every curve ball × seeds 0 and 4): 265 predict, 292 diagnose, 271 repair, 134 design; 445 train, 517 held-out.
 <!-- /generated:headline -->
 
 <!-- generated:build -->
@@ -468,51 +502,52 @@ python3 tools/audit_dataset.py data
 python3 tools/build_dataset_docs.py
 ```
 
-Versions of this build: benchfea 0.1.0, python 3.13.18, numpy 2.5.3, scipy 1.18.1, foreign:opensees 3.8.0.0, foreign:pynite 3.2.1, task 2.
+Versions of this build: benchfea 0.1.0, python 3.13.18, numpy 2.5.3, scipy 1.18.1, foreign:opensees 3.8.0.0, foreign:pynite 3.2.1, task 2, designCoverage 45eb79d8a1aa.
 
-Cells planned: 8 families × 33 curve balls × 2 seeds (0 and 4) = 528; with a verified instance: 263. Entries in the quarantine log of the manifest: 1138.
+Cells planned: 8 families × 33 curve balls × 2 seeds (0 and 4) = 528; with a verified instance: 292. Entries in the quarantine log of the full manifest: 963.
 <!-- /generated:build -->
 
 <!-- generated:composition -->
 | split | tasks | predict | diagnose | repair | design |
 |---|---|---|---|---|---|
-| train | 348 | 111 | 123 | 114 | 0 |
-| held-out | 400 | 125 | 140 | 135 | 0 |
-| all | 748 | 236 | 263 | 249 | 0 |
+| train | 445 | 124 | 136 | 123 | 62 |
+| held-out | 517 | 141 | 156 | 148 | 72 |
+| all | 962 | 265 | 292 | 271 | 134 |
 
 | mode | tasks | predict | diagnose | repair | design |
 |---|---|---|---|---|---|
-| `no-solver` | 364 | 106 | 128 | 130 | 0 |
-| `tool-allowed` | 384 | 130 | 135 | 119 | 0 |
+| `no-solver` | 482 | 128 | 142 | 140 | 72 |
+| `tool-allowed` | 480 | 137 | 150 | 131 | 62 |
 
 | family | tasks | train | held-out | cells | cells verified |
 |---|---|---|---|---|---|
-| `braced_frame` | 68 | 36 | 32 | 66 | 25 |
-| `continuous_beam` | 81 | 36 | 45 | 66 | 28 |
+| `braced_frame` | 110 | 54 | 56 | 66 | 32 |
+| `continuous_beam` | 128 | 58 | 70 | 66 | 34 |
 | `diaphragm_frame` | 116 | 56 | 60 | 66 | 41 |
-| `multistorey_2d` | 99 | 50 | 49 | 66 | 34 |
+| `multistorey_2d` | 159 | 77 | 82 | 66 | 42 |
 | `multistorey_3d` | 102 | 48 | 54 | 66 | 36 |
 | `pipe_rack` | 95 | 43 | 52 | 66 | 34 |
-| `portal_frame` | 94 | 39 | 55 | 66 | 33 |
-| `stair_frame` | 93 | 40 | 53 | 66 | 32 |
+| `portal_frame` | 155 | 68 | 87 | 66 | 41 |
+| `stair_frame` | 97 | 41 | 56 | 66 | 32 |
 
 | difficulty level | tasks | train | held-out |
 |---|---|---|---|
-| 1 | 63 | 27 | 36 |
-| 2 | 134 | 69 | 65 |
-| 3 | 240 | 101 | 139 |
-| 4 | 196 | 104 | 92 |
+| 1 | 97 | 37 | 60 |
+| 2 | 199 | 98 | 101 |
+| 3 | 314 | 138 | 176 |
+| 4 | 237 | 125 | 112 |
 | 5 | 115 | 47 | 68 |
 
 | effect class | tasks | predict | diagnose | repair | design |
 |---|---|---|---|---|---|
-| `changes-analysis` | 695 | 236 | 236 | 223 | 0 |
+| `changes-analysis` | 800 | 236 | 236 | 223 | 105 |
 | `creates-mechanism` | 53 | 0 | 27 | 26 | 0 |
+| `design-only` | 109 | 29 | 29 | 22 | 29 |
 
 | analysis order of the task's model | tasks | train | held-out | by family |
 |---|---|---|---|---|
-| first-order | 499 | 226 | 273 | `braced_frame` 27, `continuous_beam` 81, `diaphragm_frame` 116, `multistorey_2d` 35, `multistorey_3d` 49, `pipe_rack` 35, `portal_frame` 63, `stair_frame` 93 |
-| second-order | 249 | 122 | 127 | `braced_frame` 41, `multistorey_2d` 64, `multistorey_3d` 53, `pipe_rack` 60, `portal_frame` 31 |
+| first-order | 620 | 268 | 352 | `braced_frame` 41, `continuous_beam` 128, `diaphragm_frame` 116, `multistorey_2d` 57, `multistorey_3d` 49, `pipe_rack` 35, `portal_frame` 97, `stair_frame` 97 |
+| second-order | 342 | 177 | 165 | `braced_frame` 69, `multistorey_2d` 102, `multistorey_3d` 53, `pipe_rack` 60, `portal_frame` 58 |
 
 A model counts as second-order when at least one of its combinations is analysed second order.
 <!-- /generated:composition -->
@@ -522,14 +557,14 @@ Cells by family (a cell is verified when one attempt of its chain gave a verifie
 <!-- generated:families -->
 | family | cells | verified | tasks | cells not verified: stage:category of the last attempt |
 |---|---|---|---|---|
-| `braced_frame` | 66 | 25 | 68 | curve-ball:not-applicable 32, verify:not-covered 7, verify:not-representable 2 |
-| `continuous_beam` | 66 | 28 | 81 | curve-ball:not-applicable 35, verify:not-covered 3 |
+| `braced_frame` | 66 | 32 | 110 | curve-ball:not-applicable 32, verify:not-covered 1, verify:not-representable 1 |
+| `continuous_beam` | 66 | 34 | 128 | curve-ball:not-applicable 32 |
 | `diaphragm_frame` | 66 | 41 | 116 | curve-ball:not-applicable 15, verify:not-covered 8, verify:refused 2 |
-| `multistorey_2d` | 66 | 34 | 99 | curve-ball:not-applicable 26, verify:not-covered 6 |
+| `multistorey_2d` | 66 | 42 | 159 | curve-ball:not-applicable 24 |
 | `multistorey_3d` | 66 | 36 | 102 | curve-ball:not-applicable 21, verify:not-covered 8, verify:not-representable 1 |
 | `pipe_rack` | 66 | 34 | 95 | curve-ball:not-applicable 25, verify:not-covered 5, verify:not-representable 2 |
-| `portal_frame` | 66 | 33 | 94 | curve-ball:not-applicable 25, verify:not-covered 7, verify:not-representable 1 |
-| `stair_frame` | 66 | 32 | 93 | curve-ball:not-applicable 29, verify:not-covered 5 |
+| `portal_frame` | 66 | 41 | 155 | curve-ball:not-applicable 24, verify:not-representable 1 |
+| `stair_frame` | 66 | 32 | 97 | curve-ball:not-applicable 29, verify:not-covered 5 |
 <!-- /generated:families -->
 
 Cells by curve ball:
@@ -543,53 +578,55 @@ Cells by curve ball:
 | `constraint_slaves_dropped` | 16 | 2 | 6 | 3 | 3 | curve-ball:not-applicable 14 |
 | `constraint_wrong_master` | 16 | 2 | 4 | 2 | 2 | curve-ball:not-applicable 14 |
 | `constraint_wrong_slave` | 16 | 0 | 0 | 0 | 0 | curve-ball:not-applicable 14, verify:refused 2 |
-| `design_bracing_points_changed` | 16 | 0 | 0 | 0 | 0 | verify:not-covered 8, curve-ball:not-applicable 7, verify:not-representable 1 |
-| `design_k_changed` | 16 | 0 | 0 | 0 | 0 | verify:not-covered 13, curve-ball:not-applicable 3 |
-| `design_lb_full_where_braced` | 16 | 0 | 0 | 0 | 0 | verify:not-covered 11, curve-ball:not-applicable 5 |
+| `design_bracing_points_changed` | 16 | 8 | 29 | 13 | 16 | curve-ball:not-applicable 4, verify:not-covered 4 |
+| `design_k_changed` | 16 | 5 | 20 | 8 | 12 | verify:not-covered 8, curve-ball:not-applicable 3 |
+| `design_lb_full_where_braced` | 16 | 8 | 31 | 15 | 16 | verify:not-covered 5, curve-ball:not-applicable 3 |
 | `design_lb_short_where_unbraced` | 16 | 0 | 0 | 0 | 0 | curve-ball:not-applicable 14, verify:not-covered 2 |
-| `design_unbraced_length_changed` | 16 | 0 | 0 | 0 | 0 | verify:not-covered 15, curve-ball:not-applicable 1 |
-| `load_direction_changed` | 16 | 16 | 48 | 21 | 27 | - |
-| `load_moved` | 16 | 16 | 48 | 15 | 33 | - |
-| `load_sign_flipped` | 16 | 16 | 48 | 24 | 24 | - |
-| `member_rolled_90` | 16 | 16 | 48 | 21 | 27 | - |
-| `offset_added` | 16 | 12 | 31 | 17 | 14 | curve-ball:not-applicable 2, verify:not-representable 2 |
-| `offset_removed` | 16 | 1 | 3 | 0 | 3 | curve-ball:not-applicable 15 |
+| `design_unbraced_length_changed` | 16 | 8 | 29 | 12 | 17 | verify:not-covered 8 |
+| `load_direction_changed` | 16 | 16 | 55 | 25 | 30 | - |
+| `load_moved` | 16 | 16 | 55 | 17 | 38 | - |
+| `load_sign_flipped` | 16 | 16 | 56 | 28 | 28 | - |
+| `member_rolled_90` | 16 | 16 | 57 | 25 | 32 | - |
+| `offset_added` | 16 | 12 | 36 | 20 | 16 | curve-ball:not-applicable 2, verify:not-representable 2 |
+| `offset_removed` | 16 | 1 | 4 | 0 | 4 | curve-ball:not-applicable 15 |
 | `offset_sign_reversed` | 16 | 0 | 0 | 0 | 0 | curve-ball:not-applicable 16 |
-| `offset_wrong_axis` | 16 | 1 | 3 | 0 | 3 | curve-ball:not-applicable 15 |
-| `release_added` | 16 | 15 | 45 | 21 | 24 | curve-ball:not-applicable 1 |
+| `offset_wrong_axis` | 16 | 1 | 4 | 0 | 4 | curve-ball:not-applicable 15 |
+| `release_added` | 16 | 15 | 52 | 24 | 28 | curve-ball:not-applicable 1 |
 | `release_mechanism` | 16 | 16 | 31 | 14 | 17 | - |
-| `release_pinned_frame` | 16 | 12 | 33 | 14 | 19 | curve-ball:not-applicable 4 |
-| `release_removed` | 16 | 12 | 36 | 21 | 15 | curve-ball:not-applicable 4 |
-| `second_order_off` | 16 | 4 | 9 | 9 | 0 | curve-ball:not-applicable 12 |
-| `section_heavier` | 16 | 16 | 46 | 20 | 26 | - |
-| `section_lighter` | 16 | 16 | 47 | 23 | 24 | - |
-| `sections_swapped` | 16 | 14 | 42 | 18 | 24 | curve-ball:not-applicable 2 |
-| `support_fixed_to_pinned` | 16 | 13 | 39 | 15 | 24 | curve-ball:not-applicable 3 |
-| `support_pinned_to_fixed` | 16 | 12 | 36 | 18 | 18 | curve-ball:not-applicable 4 |
-| `support_removed` | 16 | 15 | 40 | 19 | 21 | verify:not-representable 1 |
-| `support_roller_direction` | 16 | 1 | 3 | 0 | 3 | curve-ball:not-applicable 15 |
-| `support_spring_stiffness` | 16 | 13 | 39 | 18 | 21 | curve-ball:not-applicable 3 |
-| `units_relabelled` | 16 | 16 | 47 | 24 | 23 | - |
+| `release_pinned_frame` | 16 | 12 | 36 | 15 | 21 | curve-ball:not-applicable 4 |
+| `release_removed` | 16 | 12 | 41 | 25 | 16 | curve-ball:not-applicable 4 |
+| `second_order_off` | 16 | 4 | 10 | 10 | 0 | curve-ball:not-applicable 12 |
+| `section_heavier` | 16 | 16 | 54 | 24 | 30 | - |
+| `section_lighter` | 16 | 16 | 54 | 26 | 28 | - |
+| `sections_swapped` | 16 | 14 | 48 | 20 | 28 | curve-ball:not-applicable 2 |
+| `support_fixed_to_pinned` | 16 | 13 | 45 | 18 | 27 | curve-ball:not-applicable 3 |
+| `support_pinned_to_fixed` | 16 | 12 | 42 | 21 | 21 | curve-ball:not-applicable 4 |
+| `support_removed` | 16 | 15 | 43 | 21 | 22 | verify:not-representable 1 |
+| `support_roller_direction` | 16 | 1 | 4 | 0 | 4 | curve-ball:not-applicable 15 |
+| `support_spring_stiffness` | 16 | 13 | 45 | 21 | 24 | curve-ball:not-applicable 3 |
+| `units_relabelled` | 16 | 16 | 55 | 27 | 28 | - |
 <!-- /generated:curve-balls -->
 
 Quarantine log (`quarantineLog` in the manifest):
 
 <!-- generated:quarantine -->
-1138 entries: 834 attempts that were skipped and 304 task types not served on a verified cell. Every entry carries its reason text.
+963 entries: 757 attempts that were skipped and 206 task types not served on a verified cell. Every entry carries its reason text.
 
 | attempts skipped: stage:category | attempts | of those replaced by a later attempt | tier named in the reason | meaning |
 |---|---|---|---|---|
-| `curve-ball:not-applicable` | 645 | 25 | - | the curve ball does not fit the model (precondition not met, or no measured material effect); not a quarantine |
-| `verify:not-covered` | 145 | 0 | tier F 145 | tier F: a design limit state used by the reference lacks coverage |
-| `verify:not-representable` | 33 | 11 | tier C 33 | fewer than two foreign solvers can represent the model or give an eligible error bound, so it is not cross-checked |
+| `curve-ball:not-applicable` | 634 | 30 | - | the curve ball does not fit the model (precondition not met, or no measured material effect); not a quarantine |
+| `verify:not-covered` | 84 | 4 | tier F 84 | tier F: a design limit state used by the reference lacks coverage |
+| `verify:not-representable` | 28 | 12 | tier C 28 | fewer than two foreign solvers can represent the model or give an eligible error bound, so it is not cross-checked |
 | `verify:refused` | 6 | 0 | - | the curve-balled model is refused by validation (no analysis to verify) |
 | `verify:disagreement` | 5 | 3 | tier C 2, tier K 2, tier D 1 | two computations of the same quantity differ by more than the tolerance of the tier |
 
 | task type not served on a verified cell: reason | cells |
 |---|---|
+| design: no feasible design with the heaviest catalogue sections | 1 |
 | design: the curve-balled model is a mechanism | 27 |
-| design: the design results of the given model are not verified (with the design results, tier F) | 236 |
+| design: the design results of the given model are not verified (with the design results, tier F) | 130 |
 | predict: the curve-balled model is a mechanism | 27 |
+| repair: the curve ball changes design data only and moves no governing design ratio of the intende | 7 |
 | repair: the curve ball moves no significant result of the intended design beyond the zero-credit e | 10 |
 | repair: the reference of the intended model is not verified | 4 |
 <!-- /generated:quarantine -->
@@ -604,8 +641,8 @@ the scoring for every predict, diagnose and design task and for a sample of the 
 rebuilds one task from its key.
 
 <!-- generated:checks -->
-* `tools/check_dataset_scores.py` (normal scoring path, repairs and designs re-solved through the pipeline): the answer built from the hidden reference scores 1.0 on 748 of 748 tasks; the model as given, handed in as the repair, scores below the reference answer on 249 of 249 repair tasks (0 on 249; largest score 0.0). Findings: 0.
-* `tools/audit_dataset.py` (not the pipeline that produced the references): 748 tasks on 86 base models; curve-balled models in both splits: 0; held-out tasks on a base model that train tasks also use: 0. 236 stable models solved again by the engine (1392 reference values recomputed, largest relative difference 0.0e+00) and by the independent tableau solver of `tests/independent`: 888 first-order combinations, largest relative difference 7.3e-12; 331 second-order combinations with the tableau refined (it takes the axial force constant over a piece of a member; 4, 16, 64, 256 pieces per member, raised while the difference to the engine is above 1e-3): 7 needed more than 16 pieces, the largest difference at the last count run is 1.2e-04, and between the last two counts run the difference falls by a factor of at least 6.7 (a finding below 4). Number of mechanisms of 27 unstable models from the null space of the tableau: 27 agree. Right and wrong answers through the scorer: 499 predict and diagnose tasks. First observation of 25 tasks probed for parts of the change record: 0 found. Findings: 0.
+* `tools/check_dataset_scores.py` (normal scoring path, repairs and designs re-solved through the pipeline): the answer built from the hidden reference scores 1.0 on 962 of 962 tasks; the model as given, handed in as the repair, scores below the reference answer on 271 of 271 repair tasks (0 on 271; largest score 0.0). Findings: 0.
+* `tools/audit_dataset.py` (not the pipeline that produced the references): 962 tasks on 92 base models; curve-balled models in both splits: 0; held-out tasks on a base model that train tasks also use: 0. 265 stable models solved again by the engine (1527 reference values recomputed, largest relative difference 0.0e+00) and by the independent tableau solver of `tests/independent`: 970 first-order combinations, largest relative difference 7.3e-12; 393 second-order combinations with the tableau refined (it takes the axial force constant over a piece of a member; 4, 16, 64, 256 pieces per member, raised while the difference to the engine is above 1e-3): 7 needed more than 16 pieces, the largest difference at the last count run is 1.2e-04, and between the last two counts run the difference falls by a factor of at least 6.7 (a finding below 4). Number of mechanisms of 27 unstable models from the null space of the tableau: 27 agree. Right and wrong answers through the scorer: 557 predict and diagnose tasks. First observation of 25 tasks probed for parts of the change record: 0 found. The 1925 files under `data/tasks/` searched for the curve-ball name and pieces of the change record of their own task, and the public manifest for any curve-ball name: 0 found. Findings: 0.
 
 These are computations by this project's code. Nobody has reviewed, approved or certified a task, a model or a reference.
 <!-- /generated:checks -->
@@ -614,57 +651,59 @@ Gaps of this build (curve balls with no or few tasks and why, design results, se
 held-out combinations without a verified instance):
 
 <!-- generated:gaps -->
-**Curve balls without any task (7 of 33)** — attempts of their cells, by stage, category and the tier named in the log:
+**Curve balls without any task (3 of 33)** — attempts of their cells, by stage, category and the tier named in the log:
 
 | curve ball | cells | why (attempts of cells not served) |
 |---|---|---|
 | `constraint_wrong_slave` | 16 | curve-ball:not-applicable 42, verify:refused 6 |
-| `design_bracing_points_changed` | 16 | verify:not-covered (tier F) 26, curve-ball:not-applicable 19, verify:not-representable (tier C) 3 |
-| `design_k_changed` | 16 | verify:not-covered (tier F) 37, curve-ball:not-applicable 10, verify:not-representable (tier C) 1 |
-| `design_lb_full_where_braced` | 16 | verify:not-covered (tier F) 33, curve-ball:not-applicable 13, verify:not-representable (tier C) 2 |
 | `design_lb_short_where_unbraced` | 16 | curve-ball:not-applicable 43, verify:not-covered (tier F) 5 |
-| `design_unbraced_length_changed` | 16 | verify:not-covered (tier F) 44, curve-ball:not-applicable 2, verify:not-representable (tier C) 2 |
 | `offset_sign_reversed` | 16 | curve-ball:not-applicable 47, verify:not-representable (tier C) 1 |
 
-**Curve balls with 1 to 3 tasks (3)**:
+**Curve balls with 1 to 3 tasks (0)**:
 
-| curve ball | tasks | cells verified | why (attempts of cells not served) |
-|---|---|---|---|
-| `offset_removed` | 3 | 1 of 16 | curve-ball:not-applicable 45 |
-| `offset_wrong_axis` | 3 | 1 of 16 | curve-ball:not-applicable 45 |
-| `support_roller_direction` | 3 | 1 of 16 | curve-ball:not-applicable 45 |
+None.
 
-**Design results.** Design tasks: 0. Predict tasks that ask for a design ratio: 0. Repair tasks with a design-ratio quantity: 0. Tasks of the 5 design-only curve balls (`design_*`): 0. Task types not served on verified cells because design results did not verify are counted in the quarantine summary.
+**Design results.** Design tasks: 134. Predict tasks that ask for a design ratio: 135. Repair tasks with a design-ratio quantity: 93; repair tasks with the design criterion (every design check of the repaired model passes): 136. Tasks of the 5 design-only curve balls (`design_*`): 109. Task types not served on verified cells because design results did not verify are counted in the quarantine summary.
 
-**Second order.** 249 of 748 tasks are on a model with a second-order combination (33.3 %).
+| design-only curve ball | cells | verified | tasks | predict | diagnose | repair | design |
+|---|---|---|---|---|---|---|---|
+| `design_bracing_points_changed` | 16 | 8 | 29 | 8 | 8 | 5 | 8 |
+| `design_k_changed` | 16 | 5 | 20 | 5 | 5 | 5 | 5 |
+| `design_lb_full_where_braced` | 16 | 8 | 31 | 8 | 8 | 7 | 8 |
+| `design_lb_short_where_unbraced` | 16 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `design_unbraced_length_changed` | 16 | 8 | 29 | 8 | 8 | 5 | 8 |
+
+Tasks whose reference or scoring uses design results at all: 434. For 434 of them tier F names at least one clause item whose Design Examples tests build the member from its standard shape name and can therefore be re-run only with the AISC Shapes Database v16.0 that each user supplies (Eq. F2-7, Eq. F6-2, Sec. F3.1). The models of the dataset themselves have parametric sections: no task, model or answers file needs the database, and neither does scoring.
+
+**Second order.** 342 of 962 tasks are on a model with a second-order combination (35.6 %).
 
 **Share of the applicable cells that are served, by family** (applicable = the last attempt was not "curve ball not applicable"):
 
 | family | applicable cells | verified | share |
 |---|---|---|---|
-| `braced_frame` | 34 | 25 | 74 % |
-| `continuous_beam` | 31 | 28 | 90 % |
+| `braced_frame` | 34 | 32 | 94 % |
+| `continuous_beam` | 34 | 34 | 100 % |
 | `diaphragm_frame` | 51 | 41 | 80 % |
-| `multistorey_2d` | 40 | 34 | 85 % |
+| `multistorey_2d` | 42 | 42 | 100 % |
 | `multistorey_3d` | 45 | 36 | 80 % |
 | `pipe_rack` | 41 | 34 | 83 % |
-| `portal_frame` | 41 | 33 | 80 % |
+| `portal_frame` | 42 | 41 | 98 % |
 | `stair_frame` | 37 | 32 | 86 % |
 
-**Held-out combinations** (16; 12 with a verified instance, 4 without — those are not served and were not replaced):
+**Held-out combinations** (16; 14 with a verified instance, 2 without — those are not served and were not replaced):
 
 | family | curve ball | cells verified | tasks | cells not verified |
 |---|---|---|---|---|
 | `continuous_beam` | `release_mechanism` | 2 | 4 | - |
-| `continuous_beam` | `release_added` | 2 | 6 | - |
-| `portal_frame` | `sections_swapped` | 2 | 6 | - |
-| `portal_frame` | `release_pinned_frame` | 2 | 5 | - |
-| `multistorey_2d` | `design_unbraced_length_changed` | 0 | 0 | verify:not-covered 2 |
-| `multistorey_2d` | `load_moved` | 2 | 6 | - |
+| `continuous_beam` | `release_added` | 2 | 8 | - |
+| `portal_frame` | `sections_swapped` | 2 | 8 | - |
+| `portal_frame` | `release_pinned_frame` | 2 | 7 | - |
+| `multistorey_2d` | `design_unbraced_length_changed` | 2 | 6 | - |
+| `multistorey_2d` | `load_moved` | 2 | 8 | - |
 | `multistorey_3d` | `section_heavier` | 2 | 5 | - |
 | `multistorey_3d` | `support_fixed_to_pinned` | 2 | 6 | - |
-| `braced_frame` | `load_moved` | 2 | 6 | - |
-| `braced_frame` | `design_k_changed` | 0 | 0 | verify:not-covered 2 |
+| `braced_frame` | `load_moved` | 2 | 7 | - |
+| `braced_frame` | `design_k_changed` | 1 | 4 | verify:not-covered 1 |
 | `pipe_rack` | `member_rolled_90` | 2 | 6 | - |
 | `pipe_rack` | `load_moved` | 2 | 6 | - |
 | `stair_frame` | `support_roller_direction` | 0 | 0 | curve-ball:not-applicable 2 |
@@ -680,14 +719,33 @@ held-out combinations without a verified instance):
   engine, the ODE oracle and the translators to the two foreign solvers come from one project and
   share the fixed-end-force code; an error common to all routes would not be detected. Nobody has
   reviewed, approved or certified any task or reference.
-* **Design results are rarely a verified reference.** Tier F requires, for every limit state a
-  model uses, a hand calculation and a reproduced strength of the AISC Design Examples in the test
-  suite (`src/benchfea/verify/design_coverage.json` lists the items with and without it). A model
-  that uses one item without it has no verified design results: no design-only curve ball, no
-  `designRatio` quantity, no design criterion in a repair task and no design task on it. How many
-  there are in the dataset is in section 8 ("Design results"). The code paths are tested with a
-  test device that counts every item as covered (`tests/bench_helpers.py`), which says nothing
-  about any design value.
+* **Design results are a verified reference only where tier F is passed.** Tier F requires, for
+  every limit state a model uses, a hand calculation and a reproduced strength of the AISC Design
+  Examples in the test suite (`src/benchfea/verify/design_coverage.json` lists the items with and
+  without it; [VERIFICATION.md](VERIFICATION.md) section 2). A model that uses one item without it
+  has no verified design results: no design-only curve ball, no `designRatio` quantity, no design
+  criterion in a repair task and no design task on it. In the dataset this splits the families:
+  models of wide-flange beams and beam-columns in a plane mostly qualify, models with box or pipe
+  sections, torsional buckling of columns or members in torsion mostly do not (the counts are in
+  section 8, "Design results", and in the quarantine summary). So the design part of the benchmark
+  is narrower than its analysis part, and it is not a sample of all families.
+* **What a verified design reference is and is not.** It says that every Specification equation the
+  design results used has both kinds of coverage, and that the analysis under it passed its tiers.
+  The generated models have **parametric** sections: the section properties come from the engine's
+  own formulas for the stated dimensions (thin-wall torsion and warping constants, no fillets unless
+  given), which tier F does not cover. A design reference of a generated model is therefore the
+  strength of the section as the model defines it, not of a rolled shape with the same outer
+  dimensions ([LIMITS.md](../LIMITS.md) 4.3).
+* **Part of the tier-F evidence can be re-run only with the AISC Shapes Database.** Four clause
+  items (Eq. F2-7, Section F3.1, Eq. F6-2, Eq. G2-3) are covered only by Design Examples tests that
+  build the member from its standard shape name; those tests skip without the user-supplied
+  database, also in continuous integration. The registry is stored, so building, serving and scoring
+  tasks needs no database; section 8 says for how many tasks tier F names such an item. Whether that
+  evidence is acceptable is an open question for the owner
+  ([OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) Q121, Q122).
+* **A repair names a design ratio only if the curve ball moved it** beyond the zero-credit error of
+  a repair (the same rule as for analysis quantities), so the model as given earns nothing on a
+  named quantity. A design-only change that moves no governing ratio that far has no repair task.
 * **Second-order models are served only where two foreign solvers give an eligible error bound.**
   Tier C compares the engine (exact stability functions) with OpenSeesPy and PyNite, allowing each
   foreign result the error bound computed from three of its own refinement levels

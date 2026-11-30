@@ -6,10 +6,19 @@
 
 Layout under ``root``:
 
-    tasks/manifest.json                       counts, every task, the quarantine log, versions
+    tasks/manifest.json                       PUBLIC manifest: versions, counts and the list of tasks (id, split,
+                                              task type, mode, family, difficulty, analysis order, file) --
+                                              no curve ball, no effect class, no tier, no cell, no log
     tasks/{train,heldout}/<id>.task.json      PUBLIC: statement, answer format, quantities / criteria
     tasks/{train,heldout}/<id>.model.json     PUBLIC: the input file of the task
+    answers/manifest.json                     HIDDEN, the full manifest: everything above plus, per task and per
+                                              cell, the curve ball, the effect class and the tiers passed, the
+                                              counts by curve ball and the quarantine log
     answers/{train,heldout}/<id>.answers.json HIDDEN: change record, reference solution, verification record
+
+Whoever hands ``tasks/`` to an agent hands over nothing that names the curve ball of a task: the public
+manifest is derived from the full one by ``public_manifest`` (an allow-list of keys; its tasks are sorted
+by id, because the build order follows the curve-ball registry).  ``answers/`` stays with the scorer.
 
 A cell is one curve-balled model (``tasks.build_case``); every task type that can be served on it with
 a verified reference becomes one task, in the mode ``mode_for`` gives.  A cell without a verified case
@@ -31,10 +40,15 @@ from .splits import split_of
 from .tasks import MODES, TASK_TYPES, TASK_VERSION, TaskUnavailable, build_case, make_task
 
 __all__ = ["plan", "build", "mode_for", "level_for", "load_task", "load_answers", "iter_tasks", "SPLIT_DIRS",
-           "DATASET_FORMAT"]
+           "DATASET_FORMAT", "PUBLIC_MANIFEST", "FULL_MANIFEST", "public_manifest", "load_manifest", "hidden_side_under_tasks"]
 
 SPLIT_DIRS = {"train": "train", "held-out": "heldout"}
 DATASET_FORMAT = "benchfea-dataset"
+PUBLIC_MANIFEST = "tasks/manifest.json"        # may be handed to an agent with the tasks
+FULL_MANIFEST = "answers/manifest.json"        # names curve balls: stays on the answers' side
+_PUBLIC_TASK_KEYS = ("id", "split", "taskType", "mode", "family", "difficulty", "analysisOrder", "file")
+_PUBLIC_COUNTS = ("tasks", "bySplit", "byTaskType", "byMode", "byFamily", "byDifficulty", "byAnalysisOrder",
+                  "bySplitAndTaskType")
 
 
 def level_for(family: str, curve_ball: str, seed: int) -> int:
@@ -101,7 +115,7 @@ def _cell(args) -> dict:
         for tt in task_types:
             mode = mode_for(case["key"], tt)
             try:
-                task, answers = make_task(case, tt, mode, foreign_cache=_FOREIGN)
+                task, answers = make_task(case, tt, mode, foreign_cache=_FOREIGN, cache_dir=cache_dir)
             except TaskUnavailable as e:
                 row["notServed"][tt] = e.reason[:600]
                 continue
@@ -138,7 +152,8 @@ def _count(rows, key) -> dict:
 
 def build(root, cells, *, workers: int = 1, cache_dir=None, task_types=TASK_TYPES, clean: bool = False,
           progress=None) -> dict:
-    """Build the tasks of ``cells`` under ``root`` and write ``tasks/manifest.json``; returns the manifest.
+    """Build the tasks of ``cells`` under ``root``, write the full manifest (``answers/manifest.json``) and
+    the public one derived from it (``tasks/manifest.json``); returns the full manifest.
 
     ``clean``: remove task / model / answers files under ``root`` that this run did not write."""
     for var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"):      # small dense matrices: threads only cost time
@@ -148,7 +163,9 @@ def build(root, cells, *, workers: int = 1, cache_dir=None, task_types=TASK_TYPE
     rows = []
     if workers > 1:
         import multiprocessing
-        with multiprocessing.get_context("spawn").Pool(workers) as pool:
+        # a worker is replaced after a few cells: the solves it keeps in memory (foreign results, design
+        # searches of large frames) otherwise add up to gigabytes over a long build
+        with multiprocessing.get_context("spawn").Pool(workers, maxtasksperchild=4) as pool:
             for row in pool.imap_unordered(_cell, jobs, chunksize=1):
                 rows.append(row)
                 if progress:
@@ -160,7 +177,7 @@ def build(root, cells, *, workers: int = 1, cache_dir=None, task_types=TASK_TYPE
                 progress(rows[-1], len(rows), len(jobs))
     order = {tuple(c): i for i, c in enumerate(cells)}
     rows.sort(key=lambda r: order[(r["family"], r["curveBall"], r["seed"], r["difficulty"])])
-    manifest = _manifest(rows)
+    manifest = json.loads(json.dumps(_manifest(rows)))          # as it reads back from disk (text keys)
     if clean:
         for split, sub in SPLIT_DIRS.items():
             keep = {t["id"] for t in manifest["tasks"] if t["split"] == split}
@@ -169,17 +186,100 @@ def build(root, cells, *, workers: int = 1, cache_dir=None, task_types=TASK_TYPE
                 for f in (sorted(d.glob("*.json")) if d.is_dir() else []):
                     if f.name.endswith(suffixes) and f.name.split(".")[0] not in keep:
                         f.unlink()
-    _write(root / "tasks" / "manifest.json", manifest)
+    _write(root / FULL_MANIFEST, manifest)
+    _write(root / PUBLIC_MANIFEST, public_manifest(manifest))
     return manifest
 
 
+def public_manifest(manifest: dict) -> dict:
+    """The part of the full manifest that may be handed out with the tasks.  An allow-list: the format,
+    the meaning of "verified", the versions, counts that do not involve the hidden side, and per task
+    what its own task file states anyway (plus the analysis order, which the model file shows).  Not in
+    it: curve balls, effect classes, tiers passed (they tell a mechanism from a stable model), cells
+    (they group the tasks of one curve ball) and the quarantine log.  The tasks are sorted by id."""
+    return {"format": manifest["format"], "formatVersion": manifest["formatVersion"], "part": "public",
+            "note": "public manifest: the tasks and their files. The full manifest -- curve balls, effect classes, "
+                    "tiers passed, cells and the quarantine log -- is answers/manifest.json; it belongs to the "
+                    "hidden side and must not be given to an agent",
+            "meaning": manifest["meaning"], "versions": manifest["versions"],
+            "counts": {k: manifest["counts"][k] for k in _PUBLIC_COUNTS},
+            "tasks": sorted(({k: t[k] for k in _PUBLIC_TASK_KEYS} for t in manifest["tasks"]),
+                            key=lambda t: t["id"])}
+
+
+#: keys of the full manifest and of the answers files that must not occur in the public manifest
+_HIDDEN_KEYS = ("curveBall", "effectClass", "tiersPassed", "cells", "quarantineLog", "changeRecord",
+                "cellsByCurveBall", "cellsByFamilyAndCurveBall", "byEffectClass", "seed", "generatorSeed")
+
+
+def _keys(value):
+    if isinstance(value, dict):
+        for k, v in value.items():
+            yield k
+            yield from _keys(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from _keys(v)
+
+
+def hidden_side_under_tasks(root) -> list:
+    """Everything under ``<root>/tasks`` that belongs to the hidden side: one line per finding (an empty
+    list when ``tasks/`` can be handed to an agent as it is).  Needs ``answers/`` to know what to look for.
+
+    * the public manifest: a key of the hidden side, the name of ANY curve ball of the registry, a task
+      list that is not sorted by id (the build order follows the curve-ball registry) or that is not the
+      task list of the full manifest;
+    * every file of a task (its task file and its model file) and the public manifest: the name of the
+      curve ball of that task, or a piece of its change record (the record's explanation and
+      precondition texts, the hash of the intended model, a change entry as JSON);
+    * a file under ``tasks/`` that is not a task file, a model file or the public manifest."""
+    root = Path(root)
+    found = []
+    public_text = (root / PUBLIC_MANIFEST).read_text(encoding="utf-8")
+    public = json.loads(public_text)
+    found += [f"public manifest: key {k!r}" for k in sorted(set(_keys(public)) & set(_HIDDEN_KEYS))]
+    found += [f"public manifest: names the curve ball {cb}" for cb in curveballs.available() if cb in public_text]
+    if [t["id"] for t in public["tasks"]] != sorted(t["id"] for t in public["tasks"]):
+        found.append("public manifest: the tasks are not sorted by id")
+    full = load_manifest(root, full=True)
+    if {t["id"] for t in public["tasks"]} != {t["id"] for t in full["tasks"]}:
+        found.append("public manifest: not the tasks of the full manifest")
+    expected = {root / PUBLIC_MANIFEST}
+    for t in full["tasks"]:
+        task_file = root / "tasks" / t["file"]
+        model_file = task_file.with_name(f"{t['id']}.model.json")
+        expected |= {task_file, model_file}
+        record = load_answers(task_file)["changeRecord"]
+        if record["curveBall"] != t["curveBall"]:
+            found.append(f"{t['id']}: the full manifest and the answers file name different curve balls")
+        pieces = {"curve ball name": record["curveBall"], "whyItMatters": record["whyItMatters"],
+                  "precondition": record["precondition"], "baseHash": record["baseHash"]}
+        for i, change in enumerate(record["changes"]):
+            pieces[f"change {i} (JSON)"] = json.dumps(change)
+            pieces[f"change {i} (compact JSON)"] = json.dumps(change, separators=(",", ":"))
+        texts = {task_file.name: task_file.read_text(encoding="utf-8"),
+                 model_file.name: model_file.read_text(encoding="utf-8"), "manifest.json": public_text}
+        for what, piece in pieces.items():
+            found += [f"{name}: holds the {what} of its change record" for name, text in texts.items()
+                      if piece and piece in text]
+    found += [f"unexpected file under tasks/: {f.relative_to(root)}" for f in sorted((root / "tasks").rglob("*"))
+              if f.is_file() and f not in expected]
+    return found
+
+
+def load_manifest(root, full: bool = False) -> dict:
+    """The public manifest of a dataset, or with ``full=True`` the full one of the answers' side."""
+    return json.loads((Path(root) / (FULL_MANIFEST if full else PUBLIC_MANIFEST)).read_text(encoding="utf-8"))
+
+
 def _manifest(rows: list) -> dict:
-    from ..verify import MEANING, software_versions
+    from ..verify import MEANING, software_versions, tier_f
     tasks, quarantine = [], []
     for r in rows:
         for t in r["tasks"]:
             tasks.append({"id": t["id"], "split": r["split"], "taskType": t["taskType"], "mode": t["mode"],
-                          "family": r["family"], "difficulty": r["difficulty"], "effectClass": r["effectClass"],
+                          "family": r["family"], "difficulty": r["difficulty"], "curveBall": r["curveBall"],
+                          "seed": r["seed"], "effectClass": r["effectClass"],
                           "analysisOrder": r["analysisOrder"], "tiersPassed": r["tiersPassed"],
                           "file": f"{SPLIT_DIRS[r['split']]}/{t['id']}.task.json"})
         cell = {k: r[k] for k in ("family", "curveBall", "seed", "difficulty", "split")}
@@ -215,8 +315,8 @@ def _manifest(rows: list) -> dict:
         return dict(sorted(out.items()))
 
     return {
-        "format": DATASET_FORMAT, "formatVersion": "1.0.0", "meaning": MEANING,
-        "versions": {**software_versions(), "task": TASK_VERSION},
+        "format": DATASET_FORMAT, "formatVersion": "2.0.0", "part": "full (hidden side)", "meaning": MEANING,
+        "versions": {**software_versions(), "task": TASK_VERSION, "designCoverage": tier_f.coverage_digest()},
         "counts": {"cells": len(rows), "cellsVerified": len(verified), "tasks": len(tasks),
                    "bySplit": _count(tasks, lambda t: t["split"]),
                    "byTaskType": _count(tasks, lambda t: t["taskType"]),

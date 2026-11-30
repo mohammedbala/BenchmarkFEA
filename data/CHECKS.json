@@ -5,29 +5,29 @@
    "found": 0,
    "tasksProbed": 25
   },
-  "manifestSha256": "c87dd884255cdd43a1957008fff4c6519d9cfbd396440bf9377a7f43fe7f4d24",
+  "manifestSha256": "9a2903c6077d8f9c39e724621fc8cc973ac91a3395aeb0f23a25b216e27a2053",
   "mechanisms": {
    "countConfirmedByTheTableau": 27,
    "models": 27
   },
   "scoring": {
-   "predictAndDiagnoseTasks": 499
+   "predictAndDiagnoseTasks": 557
   },
   "split": {
-   "baseModels": 86,
+   "baseModels": 92,
    "curveBalledModelsInBothSplits": 0,
    "heldOutTasksOnABaseModelOfTheTrainSplit": 0,
    "ofThoseByTaskType": {}
   },
   "stableModels": {
-   "combinationsComparedWithTheTableau": 1219,
+   "combinationsComparedWithTheTableau": 1363,
    "largestDifferenceEngineTableau": 7.292260981945506e-12,
    "largestDifferenceEngineTableauSecondOrder": 0.00012238273241712774,
    "largestDifferenceReferenceFreshSolve": 0.0,
-   "modelOfThatDifference": "t394b223a924b39.model.json",
-   "models": 236,
-   "ofThoseSecondOrder": 331,
-   "predictQuantitiesRecomputed": 1392,
+   "modelOfThatDifference": "t04f04e0008108e.model.json",
+   "models": 265,
+   "ofThoseSecondOrder": 393,
+   "predictQuantitiesRecomputed": 1527,
    "secondOrderCombinationsRefinedBeyondTheFirstPair": 7,
    "secondOrderPiecesPerMember": [
     4,
@@ -37,32 +37,40 @@
    ],
    "smallestReductionOfTheSecondOrderDifference": 6.7423624588501765
   },
-  "tasks": 748
+  "tasks": 962,
+  "tasksFolder": {
+   "files": 1925,
+   "found": 0
+  }
  },
  "scores": {
   "byTaskType": {
+   "design": {
+    "referenceScores1": 134,
+    "tasks": 134
+   },
    "diagnose": {
-    "referenceScores1": 263,
-    "tasks": 263
+    "referenceScores1": 292,
+    "tasks": 292
    },
    "predict": {
-    "referenceScores1": 236,
-    "tasks": 236
+    "referenceScores1": 265,
+    "tasks": 265
    },
    "repair": {
-    "referenceScores1": 249,
-    "tasks": 249
+    "referenceScores1": 271,
+    "tasks": 271
    }
   },
   "findings": [],
-  "manifestSha256": "c87dd884255cdd43a1957008fff4c6519d9cfbd396440bf9377a7f43fe7f4d24",
-  "referenceAnswerScores1": 748,
+  "manifestSha256": "9a2903c6077d8f9c39e724621fc8cc973ac91a3395aeb0f23a25b216e27a2053",
+  "referenceAnswerScores1": 962,
   "repair": {
-   "givenModelScoresBelowReference": 249,
-   "givenModelScoresZero": 249,
+   "givenModelScoresBelowReference": 271,
+   "givenModelScoresZero": 271,
    "largestScoreOfAGivenModel": 0.0,
-   "tasks": 249
+   "tasks": 271
   },
-  "tasks": 748
+  "tasks": 962
  }
 }

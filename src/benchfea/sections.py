@@ -27,6 +27,11 @@ Asy, Asz    rectangle 5A/6 (energy,        I: Asy = d tw, Asz = (5/6) 2 bf tf;
 
 Shear areas are *simple definitions*, not shear coefficients of a refined theory; give
 ``overrides.Asy/Asz`` to use a value from a refined theory.
+
+A section given by standard shape name (``type: standard``) is NOT computed here: its
+properties are the values listed in the user's AISC Shapes Database (``benchfea.shapes``),
+carried in ``SectionProps`` with ``tabulated``, ``provenance`` and ``designation`` set.  Only its
+shear areas, which the database does not list, use the simple definitions above.
 """
 from __future__ import annotations
 
@@ -53,6 +58,12 @@ class SectionProps:
     dims: dict = field(default_factory=dict)       # design dimensions (d, bf, tf, tw, r / H, B, t / D, t / h, b)
     approximations: tuple[str, ...] = ()           # which values are approximate
     overridden: tuple[str, ...] = ()               # names replaced by `overrides`
+    # --- only for a section given by standard shape name (benchfea.shapes):
+    tabulated: dict = field(default_factory=dict)  # values as listed in the shapes database, by database
+    #                                                column name (d, kdes, rts, ho, h/tw, bf/2tf, ...), lengths
+    #                                                converted to the unit of this object, ratios unchanged
+    provenance: str = ""                           # where the listed values come from (for the design output)
+    designation: str = ""                          # the shape's label in the database
 
     @property
     def ry(self) -> float:

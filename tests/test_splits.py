@@ -76,7 +76,7 @@ def test_applicable_pairs_of_the_split_file_are_those_of_the_applicability_table
 
 
 def test_helper_cells_are_in_the_expected_split():
-    for name in ("change", "mechanism", "design_only"):
+    for name in ("change", "mechanism", "design_only", "no_design", "design_only_not_covered"):
         assert splits.split_of(*CELLS[name][:3]) == "train", name
     family, cb, seed, _ = CELLS["held_out_seed"]
     assert splits.is_held_out(family, cb, seed) and not splits.is_held_out(family, cb, 0)

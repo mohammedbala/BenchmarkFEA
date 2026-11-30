@@ -301,7 +301,7 @@ class BenchFEAEnv(gymnasium.Env):
         from . import dataset
         root = Path(self.dataset_dir)
         if self._manifest is None:
-            self._manifest = json.loads((root / "tasks" / "manifest.json").read_text(encoding="utf-8"))
+            self._manifest = dataset.load_manifest(root, full=True)        # the environment is the hidden side
         by_id = {t["id"]: t for t in self._manifest["tasks"]}
         rows = []
         for cell in self._manifest["cells"]:

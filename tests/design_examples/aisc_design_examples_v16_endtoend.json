@@ -1,0 +1,1152 @@
+{
+ "source": {
+  "document": "AISC, Companion to the AISC Steel Construction Manual, Volume 1: Design Examples, Version 16.0 (2023), accompanying ANSI/AISC 360-22",
+  "pages": "printed page D-n = PDF page 36+n; E-n = PDF 64+n; F-n = PDF 162+n; G-n = PDF 236+n; H-n = PDF 262+n; III-n = PDF 940+n",
+  "content": "Only numbers are recorded here: the shape designation, material, lengths, bracing and loads each example states and the values it prints. No section property is recorded: the tests read the properties of the named shape from the user's own AISC Shapes Database v16.0 at run time (data/user/README.md) and are skipped without it. No text, table or figure of the document is reproduced.",
+  "units": "kip, in. (ksi); lengths in ft, loads in kip/ft and moments in kip-ft where the key says so (as printed); converted in the tests",
+  "tolerancePolicy": "the single policy of aisc_design_examples_v16.json (tests/design_examples/__init__.py: assert_printed) applies unchanged",
+  "manualTableValues": "Several examples print an available strength that they took from a table of the AISC Steel Construction Manual. The Manual was not opened; such a number is used only as a value PRINTED BY THE DESIGN EXAMPLES for the stated member, and where the example read the table at a rounded length the test evaluates the engine at that length and says so (the convention of the existing tests of Examples E.4A and E.4B)."
+ },
+ "examples": {
+  "D.1": {
+   "title": "W-shape tension member",
+   "pages": "D-2 to D-4 (PDF 38-40)",
+   "shape": "W8X21",
+   "Fy": 50,
+   "Fu": 65,
+   "inputs": {
+    "L_ft": 25.0,
+    "An": 4.76,
+    "U": 0.908,
+    "Pu": 180,
+    "Pa": 120
+   },
+   "printed": {
+    "yield_phiPn": 277,
+    "yield_Pn_over_Omega": 184,
+    "Ae": 4.32,
+    "rupture_Pn": 281,
+    "rupture_phiPn": 211,
+    "rupture_Pn_over_Omega": 141,
+    "L_over_r": 238
+   },
+   "notes": [
+    "An (four holes, Spec. B4.3b) and U (Table D3.1) are computed in the example from the connection, which the engine does not model: they are design variables of the member.",
+    "The yielding strengths are printed as Manual Table 5-1 values."
+   ]
+  },
+  "D.4": {
+   "title": "Rectangular HSS tension member",
+   "pages": "D-11 to D-13 (PDF 47-49)",
+   "shape": "HSS6X4X3/8",
+   "Fy": 50,
+   "Fu": 62,
+   "inputs": {
+    "L_ft": 30.0,
+    "An": 5.79,
+    "U": 0.919,
+    "Pu": 224,
+    "Pa": 150
+   },
+   "printed": {
+    "yield_phiPn": 278,
+    "yield_Pn_over_Omega": 185,
+    "Ae": 5.32,
+    "rupture_Pn": 330,
+    "rupture_phiPn": 248,
+    "rupture_Pn_over_Omega": 165,
+    "L_over_r": 232
+   },
+   "notes": [
+    "An and U are computed in the example from the slotted connection: design variables of the member.",
+    "The yielding strengths are printed as Manual Table 5-4 values."
+   ]
+  },
+  "D.5": {
+   "title": "Round HSS tension member",
+   "pages": "D-14 to D-16 (PDF 50-52)",
+   "shape": "HSS6.000X0.500",
+   "Fy": 50,
+   "Fu": 62,
+   "inputs": {
+    "L_ft": 30.0,
+    "An": 7.57,
+    "U": 0.991,
+    "Pu": 240,
+    "Pa": 160
+   },
+   "printed": {
+    "yield_phiPn": 364,
+    "yield_Pn_over_Omega": 242,
+    "Ae": 7.5,
+    "rupture_Pn": 465,
+    "rupture_phiPn": 349,
+    "rupture_Pn_over_Omega": 233,
+    "L_over_r": 184
+   },
+   "notes": [
+    "An and U are computed in the example from the slotted connection: design variables of the member.",
+    "The yielding strengths are printed as Manual Table 5-6 values."
+   ]
+  },
+  "E.1A": {
+   "title": "W-shape column with pinned ends",
+   "pages": "E-4 to E-5 (PDF 68-69)",
+   "shape": "W14X132",
+   "Fy": 50,
+   "inputs": {
+    "L_ft": 30.0,
+    "Pu": 840,
+    "Pa": 560
+   },
+   "printed": {
+    "phiPn": 893,
+    "Pn_over_Omega": 594
+   },
+   "notes": [
+    "The strengths are printed as Manual Table 4-1a values for an effective length of 30 ft about the y-axis."
+   ]
+  },
+  "E.1B": {
+   "title": "W-shape column with intermediate bracing",
+   "pages": "E-6 to E-7 (PDF 70-71)",
+   "shape": "W14X90",
+   "Fy": 50,
+   "inputs": {
+    "L_ft": 30.0,
+    "brace_minor_and_torsion_at": [
+     0.5
+    ],
+    "Pu": 840,
+    "Pa": 560,
+    "Lc_table_ft": 19.0
+   },
+   "printed": {
+    "rx_over_ry": 1.66,
+    "Lcy_eq_ft": 18.1,
+    "phiPn": 903,
+    "Pn_over_Omega": 601
+   },
+   "notes": [
+    "The example converts Lcx = 30 ft to an equivalent y-axis length 30/1.66 = 18.1 ft and reads Manual Table 4-1a at Lc = 19.0 ft ('conservatively'): the printed strengths belong to that table entry (minor-axis length 19 ft), not to the member as built; the member as built is Example E.1D."
+   ]
+  },
+  "E.1C": {
+   "title": "W-shape available compressive strength, Lc = 30 ft",
+   "pages": "E-8 to E-9 (PDF 72-73)",
+   "shape": "W14X132",
+   "Fy": 50,
+   "inputs": {
+    "L_ft": 30.0,
+    "Pu": 840,
+    "Pa": 560
+   },
+   "printed": {
+    "flange_lambda_r": 13.5,
+    "web_lambda_r": 35.9,
+    "bf_2tf": 7.15,
+    "h_tw": 17.7,
+    "Lcy_over_ry": 95.7,
+    "phiPn": 892,
+    "Pn_over_Omega": 598
+   },
+   "notes": [
+    "The example interpolates the available stresses (23.0 and 15.4 ksi) from Manual Table 4-14; Fn is not printed.",
+    "Printed inconsistency inside the document: Example E.1A prints 594 kips (ASD) for the same member, this example 598."
+   ]
+  },
+  "E.1D": {
+   "title": "W-shape available compressive strength, Lcx = 30 ft, Lcy = Lcz = 15 ft",
+   "pages": "E-10 to E-12 (PDF 74-76)",
+   "shape": "W14X90",
+   "Fy": 50,
+   "inputs": {
+    "L_ft": 30.0,
+    "brace_minor_and_torsion_at": [
+     0.5
+    ],
+    "Pu": 840,
+    "Pa": 560
+   },
+   "printed": {
+    "flange_lambda_r": 13.5,
+    "web_lambda_r": 35.9,
+    "bf_2tf": 10.2,
+    "h_tw": 25.9,
+    "Lcx_over_rx": 58.6,
+    "Lcy_over_ry": 48.6,
+    "Fe": 83.3,
+    "Fn": 38.9,
+    "Pn": 1030,
+    "phiPn": 927,
+    "Pn_over_Omega": 617
+   },
+   "notes": []
+  },
+  "E.1E": {
+   "title": "W-shape compression member with slender elements",
+   "pages": "E-13 to E-19 (PDF 77-83)",
+   "shape": "W16X31",
+   "Fy": 50,
+   "inputs": {
+    "cases": {
+     "a": 5.0,
+     "b": 10.0,
+     "c": 15.0
+    }
+   },
+   "printed": {
+    "flange_lambda_r": 13.5,
+    "web_lambda_r": 35.9,
+    "bf_2tf": 6.28,
+    "h_tw": 51.6,
+    "a": {
+     "Lc_over_r": 51.3,
+     "Fe": 109,
+     "Fn": 41.3,
+     "gate": 39.5,
+     "Fel": 41.5,
+     "he": 11.7,
+     "Ae": 8.44,
+     "Pn": 349,
+     "phiPn": 314,
+     "Pn_over_Omega": 209
+    },
+    "b": {
+     "Lc_over_r": 103,
+     "Fe": 27.0,
+     "Fn": 23.0,
+     "gate": 52.9,
+     "Ae": 9.13,
+     "Pn": 210,
+     "phiPn": 189,
+     "Pn_over_Omega": 126
+    },
+    "c": {
+     "Lc_over_r": 154,
+     "Fe": 12.1,
+     "Fn": 10.6,
+     "gate": 78.0,
+     "Ae": 9.13,
+     "Pn": 96.8,
+     "phiPn": 87.1,
+     "Pn_over_Omega": 58.0
+    }
+   },
+   "notes": [
+    "Flexural buckling only (problem statement); the unbraced length is the same about both axes, so the minor axis governs.",
+    "'gate' is the limit lambda_r sqrt(Fy/Fn) of the web (Spec. E7.1)."
+   ]
+  },
+  "E.4A": {
+   "title": "W-shape compression member in a moment frame, column fixed at the base",
+   "pages": "E-30 to E-33 (PDF 94-97)",
+   "shape": "W14X82",
+   "Fy": 50,
+   "inputs": {
+    "L_ft": 14.0,
+    "K_upper": 1.5,
+    "Lc_table_ft": 9.0
+   },
+   "printed": {
+    "Lcx_upper_ft": 21.0,
+    "phiPn": 940,
+    "Pn_over_Omega": 626
+   },
+   "notes": [
+    "K = 1.5 is read by the example from the alignment chart (not reproduced: the frame is not modelled); it is a design variable here.",
+    "The printed strengths are the Manual Table 4-1a entry at Lc = 9 ft about the y-axis (the example rounds the equivalent lengths up)."
+   ]
+  },
+  "E.4B": {
+   "title": "W-shape compression member in a moment frame, column pinned at the base",
+   "pages": "E-34 to E-35 (PDF 98-99)",
+   "shape": "W14X82",
+   "Fy": 50,
+   "inputs": {
+    "L_ft": 14.0,
+    "K": 2.0
+   },
+   "printed": {
+    "Lcx_ft": 28.0,
+    "phiPn": 861,
+    "Pn_over_Omega": 573
+   },
+   "notes": [
+    "K = 2.0 from the alignment chart is a design variable here. The y-axis is continuously supported in the example: only the major-axis check is compared.",
+    "The printed strengths are interpolated by the example in Manual Table 4-1a at the equivalent length 11.5 ft."
+   ]
+  },
+  "E.9": {
+   "title": "Rectangular HSS compression member without slender elements",
+   "pages": "E-59 to E-61 (PDF 123-125)",
+   "shape": "HSS12X10X3/8",
+   "Fy": 50,
+   "inputs": {
+    "L_ft": 20.0,
+    "K": 0.8,
+    "Pu": 510,
+    "Pa": 340
+   },
+   "printed": {
+    "lambda_r": 33.7,
+    "b_t": 25.7,
+    "h_t": 31.4,
+    "Lcy_over_ry": 47.9,
+    "Fe": 125,
+    "Fn": 42.3,
+    "Pn": 618,
+    "phiPn": 556,
+    "Pn_over_Omega": 370
+   },
+   "notes": []
+  },
+  "E.10": {
+   "title": "Rectangular HSS compression member with slender elements",
+   "pages": "E-62 to E-66 (PDF 126-130)",
+   "shape": "HSS12X8X3/16",
+   "Fy": 50,
+   "inputs": {
+    "cases": {
+     "18": 18.0,
+     "24": 24.0,
+     "40": 40.0
+    }
+   },
+   "printed": {
+    "lambda_r": 33.7,
+    "b_t": 43.0,
+    "h_t": 66.0,
+    "18": {
+     "Fn": 36.9,
+     "gate": 39.2,
+     "Fel_narrow": 58.5,
+     "be": 7.05,
+     "Fel_wide": 24.8,
+     "he": 7.88,
+     "Ae": 5.35,
+     "Pn": 197,
+     "phiPn": 177,
+     "Pn_over_Omega": 118
+    },
+    "24": {
+     "Lc_over_r": 86.0,
+     "Fe": 38.7,
+     "Fn": 29.1,
+     "gate": 44.2,
+     "Fel_wide": 24.8,
+     "he": 8.66,
+     "Ae": 5.77,
+     "Pn": 168,
+     "phiPn": 151,
+     "Pn_over_Omega": 101
+    },
+    "40": {
+     "Fn": 12.3,
+     "gate": 67.9,
+     "Ae": 6.76,
+     "Pn": 83.1,
+     "phiPn": 74.8,
+     "Pn_over_Omega": 49.8
+    }
+   },
+   "notes": [
+    "The 18 ft and 40 ft columns are given only in the summary table of the example."
+   ]
+  },
+  "E.11": {
+   "title": "Pipe compression member",
+   "pages": "E-67 to E-69 (PDF 131-133)",
+   "shape": "Pipe10STD",
+   "Fy": 35,
+   "inputs": {
+    "L_ft": 30.0,
+    "brace_minor_at": [
+     0.5
+    ],
+    "Pu": 210,
+    "Pa": 140
+   },
+   "printed": {
+    "lambda_r": 91.1,
+    "D_t": 31.6,
+    "Lc_over_r": 97.8,
+    "Fe": 29.9,
+    "Fn": 21.4,
+    "Pn": 246,
+    "phiPn": 221,
+    "Pn_over_Omega": 147
+   },
+   "notes": [
+    "The example states no torsional bracing; the engine then also evaluates torsional buckling over 30 ft, which is not part of the example and is not compared."
+   ]
+  },
+  "F.1-1A": {
+   "title": "W18x50 continuously braced (Manual table value)",
+   "pages": "F-6 to F-7 (PDF 168-169)",
+   "shape": "W18X50",
+   "Fy": 50,
+   "inputs": {
+    "span_ft": 35,
+    "wu_kip_per_ft": 1.74,
+    "wa_kip_per_ft": 1.2,
+    "Mu_kipft": 266,
+    "Ma_kipft": 184,
+    "bracing": "continuous"
+   },
+   "printed": {
+    "phiMn_kipft": 379,
+    "Mn_over_Omega_kipft": 252
+   },
+   "notes": [
+    "The strengths are printed as Manual Table 3-2 values."
+   ]
+  },
+  "F.1-1B": {
+   "title": "W18x50 continuously braced: yielding",
+   "pages": "F-8 (PDF 170)",
+   "shape": "W18X50",
+   "Fy": 50,
+   "inputs": {
+    "span_ft": 35,
+    "wu_kip_per_ft": 1.74,
+    "wa_kip_per_ft": 1.2,
+    "Mu_kipft": 266,
+    "Ma_kipft": 184,
+    "bracing": "continuous"
+   },
+   "printed": {
+    "Mn_kipin": 5050,
+    "Mn_kipft": 421,
+    "phiMn_kipft": 379,
+    "Mn_over_Omega_kipft": 252
+   },
+   "notes": []
+  },
+  "F.1-2A": {
+   "title": "W18x50 braced at the third points (Manual chart value, Cb neglected)",
+   "pages": "F-9 (PDF 171)",
+   "shape": "W18X50",
+   "Fy": 50,
+   "inputs": {
+    "span_ft": 35,
+    "wu_kip_per_ft": 1.74,
+    "wa_kip_per_ft": 1.2,
+    "Mu_kipft": 266,
+    "Ma_kipft": 184,
+    "brace_at": [
+     0.3333333333333333,
+     0.6666666666666666
+    ],
+    "Cb": 1.0
+   },
+   "printed": {
+    "Lb_ft": 11.7,
+    "phiMn_kipft": 302,
+    "Mn_over_Omega_kipft": 201
+   },
+   "notes": [
+    "The example reads Manual Table 3-10 (a chart; the values are printed with 'approximately equal') and neglects Cb = 1.01: Cb = 1.0 is a design variable here."
+   ]
+  },
+  "F.1-2B": {
+   "title": "W18x50 braced at the third points: inelastic LTB with Cb",
+   "pages": "F-10 to F-11 (PDF 172-173)",
+   "shape": "W18X50",
+   "Fy": 50,
+   "inputs": {
+    "span_ft": 35,
+    "wu_kip_per_ft": 1.74,
+    "wa_kip_per_ft": 1.2,
+    "Mu_kipft": 266,
+    "Ma_kipft": 184,
+    "brace_at": [
+     0.3333333333333333,
+     0.6666666666666666
+    ]
+   },
+   "printed": {
+    "rts": 1.98,
+    "Cb_center": 1.01,
+    "Cb_end": 1.46,
+    "Lp_in": 69.9,
+    "Lr_in": 203,
+    "Lb_ft": 11.7,
+    "Mn_kipin": 4060,
+    "Mn_kipft": 338,
+    "phiMn_kipft": 304,
+    "Mn_over_Omega_kipft": 202
+   },
+   "notes": [
+    "Rounded chain: the example evaluates Eq. F2-2 with Lb = 11.7 ft, Lp = 5.83 ft, Lr = 16.9 ft, Cb = 1.01 (4,060 kip-in.); full precision gives about 0.65 % more, inside the policy.",
+    "rts = 1.98 in. is the value the example lists for the shape."
+   ]
+  },
+  "F.1-3A": {
+   "title": "W18x50 braced at midspan (Manual chart values)",
+   "pages": "F-12 to F-13 (PDF 174-175)",
+   "shape": "W18X50",
+   "Fy": 50,
+   "inputs": {
+    "span_ft": 35,
+    "wu_kip_per_ft": 1.74,
+    "wa_kip_per_ft": 1.2,
+    "Mu_kipft": 266,
+    "Ma_kipft": 184,
+    "brace_at": [
+     0.5
+    ]
+   },
+   "printed": {
+    "Lb_ft": 17.5,
+    "Cb": 1.3,
+    "Cb1_phiMn_kipft": 222,
+    "Cb1_Mn_over_Omega_kipft": 148,
+    "phiMn_kipft": 289,
+    "Mn_over_Omega_kipft": 192
+   },
+   "notes": [
+    "The example reads Manual Table 3-10 (a chart, 'approximately equal') at Lb = 17.5 ft for Cb = 1.0 (222 / 148 kip-ft) and multiplies by Cb = 1.30."
+   ]
+  },
+  "F.1-3B": {
+   "title": "W18x50 braced at midspan: elastic LTB with Cb",
+   "pages": "F-14 to F-15 (PDF 176-177)",
+   "shape": "W18X50",
+   "Fy": 50,
+   "inputs": {
+    "span_ft": 35,
+    "wu_kip_per_ft": 1.74,
+    "wa_kip_per_ft": 1.2,
+    "Mu_kipft": 266,
+    "Ma_kipft": 184,
+    "brace_at": [
+     0.5
+    ]
+   },
+   "printed": {
+    "rts": 1.98,
+    "Cb": 1.3,
+    "Lp_ft": 5.83,
+    "Lr_ft": 16.9,
+    "Lb_ft": 17.5,
+    "Fcr": 43.2,
+    "Mn_kipin": 3840,
+    "Mn_kipft": 320,
+    "phiMn_kipft": 288,
+    "Mn_over_Omega_kipft": 192
+   },
+   "notes": [
+    "rts = 1.98 in. is the value the example lists for the shape (in Example F.1-2B)."
+   ]
+  },
+  "F.3A": {
+   "title": "W21x48 with noncompact flanges, continuously braced (Manual table value) and deflection",
+   "pages": "F-22 to F-23 (PDF 184-185)",
+   "shape": "W21X48",
+   "Fy": 50,
+   "inputs": {
+    "span_ft": 40,
+    "wu_kip_per_ft": 0.06,
+    "Pu_third_points": 28.8,
+    "wa_kip_per_ft": 0.05,
+    "Pa_third_points": 18.0,
+    "service_w_kip_per_ft": 0.05,
+    "service_P_third_points": 18.0,
+    "Mu_kipft": 396,
+    "Ma_kipft": 250,
+    "bracing": "continuous"
+   },
+   "printed": {
+    "phiMn_kipft": 398,
+    "Mn_over_Omega_kipft": 265,
+    "deflection": 2.64
+   },
+   "notes": [
+    "The strengths are printed as Manual Table 3-2 values. The example gives no deflection limit: only the computed deflection (dead load uniform, live loads at the third points) is compared."
+   ]
+  },
+  "F.3B": {
+   "title": "W21x48 with noncompact flanges, continuously braced: flange local buckling",
+   "pages": "F-24 to F-25 (PDF 186-187)",
+   "shape": "W21X48",
+   "Fy": 50,
+   "inputs": {
+    "span_ft": 40,
+    "wu_kip_per_ft": 0.06,
+    "Pu_third_points": 28.8,
+    "wa_kip_per_ft": 0.05,
+    "Pa_third_points": 18.0,
+    "service_w_kip_per_ft": 0.05,
+    "service_P_third_points": 18.0,
+    "Mu_kipft": 396,
+    "Ma_kipft": 250,
+    "bracing": "continuous"
+   },
+   "printed": {
+    "bf_2tf": 9.47,
+    "lambda_pf": 9.15,
+    "lambda_rf": 24.1,
+    "Mp_kipin": 5350,
+    "Mn_kipin": 5310,
+    "Mn_kipft": 442,
+    "phiMn_kipft": 398,
+    "Mn_over_Omega_kipft": 265
+   },
+   "notes": []
+  },
+  "F.4": {
+   "title": "W24x55 continuously braced (Manual table value)",
+   "pages": "F-26 to F-27 (PDF 188-189)",
+   "shape": "W24X55",
+   "Fy": 50,
+   "inputs": {
+    "span_ft": 30,
+    "wu_kip_per_ft": 4.16,
+    "wa_kip_per_ft": 2.8,
+    "Mu_kipft": 468,
+    "Ma_kipft": 315,
+    "bracing": "continuous"
+   },
+   "printed": {
+    "phiMn_kipft": 503,
+    "Mn_over_Omega_kipft": 334
+   },
+   "notes": [
+    "The strengths are printed as Manual Table 3-2 values."
+   ]
+  },
+  "F.5": {
+   "title": "W12x58 in minor-axis bending",
+   "pages": "F-28 to F-29 (PDF 190-191)",
+   "shape": "W12X58",
+   "Fy": 50,
+   "inputs": {
+    "span_ft": 15,
+    "wu_kip_per_ft": 4.0,
+    "wa_kip_per_ft": 2.67,
+    "Mu_kipft": 113,
+    "Ma_kipft": 75.1
+   },
+   "printed": {
+    "Mn_kipin": 1630,
+    "cap_kipin": 1710,
+    "Mn_kipft": 136,
+    "phiMn_kipft": 122,
+    "Mn_over_Omega_kipft": 81.4
+   },
+   "notes": [
+    "Rounded chain: Fy Zy = 1,625 kip-in. = 135.4 kip-ft is printed as 136 kip-ft before the factors are applied."
+   ]
+  },
+  "F.6": {
+   "title": "Square HSS, continuously braced (Manual table value)",
+   "pages": "F-30 to F-31 (PDF 192-193)",
+   "shape": "HSS3-1/2X3-1/2X1/8",
+   "Fy": 50,
+   "inputs": {
+    "span_ft": 7.5,
+    "wu_kip_per_ft": 0.87,
+    "wa_kip_per_ft": 0.58,
+    "Mu_kipft": 6.12,
+    "Ma_kipft": 4.08,
+    "bracing": "continuous"
+   },
+   "printed": {
+    "phiMn_kipft": 7.2,
+    "Mn_over_Omega_kipft": 4.79
+   },
+   "notes": [
+    "The strengths are printed as Manual Table 3-13 values.",
+    "The title of the example says 'compact flanges'. With the b/t listed for the shape in the user's database the flange is just above the compact limit 1.12 sqrt(E/Fy), and the engine applies Eq. F7-2; the yielding strength Fy Z and the Eq. F7-2 strength differ by 0.5 %, so the printed value cannot tell which the Manual table used. The governing strength is compared."
+   ]
+  },
+  "F.7A": {
+   "title": "HSS10x6x3/16 with noncompact flanges, braced at the ends (Manual table value)",
+   "pages": "F-32 to F-33 (PDF 194-195)",
+   "shape": "HSS10X6X3/16",
+   "Fy": 50,
+   "inputs": {
+    "span_ft": 21,
+    "wu_kip_per_ft": 0.82,
+    "wa_kip_per_ft": 0.55,
+    "Mu_kipft": 45.2,
+    "Ma_kipft": 30.3
+   },
+   "printed": {
+    "phiMn_kipft": 59.7,
+    "Mn_over_Omega_kipft": 39.7
+   },
+   "notes": [
+    "The strengths are printed as Manual Table 3-12 values."
+   ]
+  },
+  "F.7B": {
+   "title": "HSS10x6x3/16 with noncompact flanges: flange local buckling, LTB capped at Mp",
+   "pages": "F-34 to F-36 (PDF 196-198)",
+   "shape": "HSS10X6X3/16",
+   "Fy": 50,
+   "inputs": {
+    "span_ft": 21,
+    "wu_kip_per_ft": 0.82,
+    "wa_kip_per_ft": 0.55
+   },
+   "printed": {
+    "b_t": 31.5,
+    "h_t": 54.5,
+    "flange_lambda_p": 27.0,
+    "flange_lambda_r": 33.7,
+    "web_lambda_p": 58.3,
+    "Mp_kipin": 900,
+    "Mn_flb_kipin": 796,
+    "Mn_kipft": 66.3,
+    "Lp_in": 210,
+    "Lr_in": 5580,
+    "Cb": 1.14,
+    "Mn_ltb_kipin": 900,
+    "phiMn_kipft": 59.7,
+    "Mn_over_Omega_kipft": 39.7
+   },
+   "notes": [
+    "The example cites the LTB equations as Spec. Eq. F7-10, F7-12 and F7-13; in ANSI/AISC 360-22 as supplied they are Eq. F7-8, F7-10 and F7-11."
+   ]
+  },
+  "F.8A": {
+   "title": "HSS8x8x3/16 with slender flanges (Manual table value) and live load deflection",
+   "pages": "F-37 to F-38 (PDF 199-200)",
+   "shape": "HSS8X8X3/16",
+   "Fy": 50,
+   "inputs": {
+    "span_ft": 21,
+    "wu_kip_per_ft": 0.75,
+    "wa_kip_per_ft": 0.5,
+    "Mu_kipft": 41.3,
+    "Ma_kipft": 27.6,
+    "service_w_kip_per_ft": 0.375,
+    "spanRatio": 240,
+    "bracing": "continuous"
+   },
+   "printed": {
+    "phiMn_kipft": 46.3,
+    "Mn_over_Omega_kipft": 30.8,
+    "delta_max": 1.05,
+    "delta": 1.04
+   },
+   "notes": [
+    "The strengths are printed as Manual Table 3-13 values; Example F.8B computes 45.4 / 30.2 kip-ft for the same beam with a simplified effective section modulus and says that its result is lower than the table value for that reason. The engine uses the method of Example F.8B; the table value is 2 % higher, outside the tolerance policy: recorded as an expected failure with this diagnosis."
+   ]
+  },
+  "F.8B": {
+   "title": "HSS8x8x3/16 with slender flanges: effective width and effective section modulus",
+   "pages": "F-39 to F-41 (PDF 201-203)",
+   "shape": "HSS8X8X3/16",
+   "Fy": 50,
+   "inputs": {
+    "span_ft": 21,
+    "wu_kip_per_ft": 0.75,
+    "wa_kip_per_ft": 0.5,
+    "Mu_kipft": 41.3,
+    "Ma_kipft": 27.6,
+    "service_w_kip_per_ft": 0.375,
+    "spanRatio": 240,
+    "bracing": "continuous"
+   },
+   "printed": {
+    "b_t": 43.0,
+    "b": 7.48,
+    "be": 6.33,
+    "Se": 12.1,
+    "Mn_kipin": 605,
+    "Mn_kipft": 50.4,
+    "phiMn_kipft": 45.4,
+    "Mn_over_Omega_kipft": 30.2
+   },
+   "notes": []
+  },
+  "F.9A": {
+   "title": "Pipe 8 x-Strong (Manual table value)",
+   "pages": "F-42 (PDF 204)",
+   "shape": "Pipe8XS",
+   "Fy": 35,
+   "inputs": {
+    "span_ft": 16,
+    "wu_kip_per_ft": 1.92,
+    "wa_kip_per_ft": 1.28,
+    "Mu_kipft": 61.4,
+    "Ma_kipft": 41.0
+   },
+   "printed": {
+    "phiMn_kipft": 81.4,
+    "Mn_over_Omega_kipft": 54.1
+   },
+   "notes": [
+    "The strengths are printed as Manual Table 3-15 values."
+   ]
+  },
+  "F.9B": {
+   "title": "Pipe 8 x-Strong: yielding",
+   "pages": "F-43 to F-44 (PDF 205-206)",
+   "shape": "Pipe8XS",
+   "Fy": 35,
+   "inputs": {
+    "span_ft": 16,
+    "wu_kip_per_ft": 1.92,
+    "wa_kip_per_ft": 1.28,
+    "Mu_kipft": 61.4,
+    "Ma_kipft": 41.0
+   },
+   "printed": {
+    "D_t": 18.5,
+    "lambda_p": 58.0,
+    "limit_F8": 373,
+    "Mn_kipin": 1090,
+    "Mn_kipft": 90.4,
+    "phiMn_kipft": 81.4,
+    "Mn_over_Omega_kipft": 54.1
+   },
+   "notes": []
+  },
+  "G.1A": {
+   "title": "W-shape in major-axis shear (Manual table value)",
+   "pages": "G-3 (PDF 239)",
+   "shape": "W24X62",
+   "Fy": 50,
+   "inputs": {
+    "Vu": 290,
+    "Va": 193
+   },
+   "printed": {
+    "phiVn": 306,
+    "Vn_over_Omega": 204
+   },
+   "notes": [
+    "The strengths are printed as Manual Table 3-2 values. The example gives end shears only; the span of the model is arbitrary (the shear strength does not depend on it)."
+   ]
+  },
+  "G.1B": {
+   "title": "W-shape in major-axis shear",
+   "pages": "G-4 (PDF 240)",
+   "shape": "W24X62",
+   "Fy": 50,
+   "inputs": {
+    "Vu": 290,
+    "Va": 193
+   },
+   "printed": {
+    "Vn": 306,
+    "phiVn": 306,
+    "Vn_over_Omega": 204,
+    "phi": 1.0,
+    "Omega": 1.5
+   },
+   "notes": [
+    "The example gives end shears only; the span of the model is arbitrary."
+   ]
+  },
+  "G.4": {
+   "title": "Rectangular HSS in shear (6-in. walls vertical)",
+   "pages": "G-9 to G-10 (PDF 245-246)",
+   "shape": "HSS6X4X3/8",
+   "Fy": 50,
+   "inputs": {
+    "Vu": 66.0,
+    "Va": 44.0
+   },
+   "printed": {
+    "h": 4.95,
+    "h_t": 14.2,
+    "Aw": 3.46,
+    "Vn": 104,
+    "phiVn": 93.6,
+    "Vn_over_Omega": 62.3
+   },
+   "notes": [
+    "Rounded chain: 93.6 and 62.3 follow from Vn rounded to 104; full precision gives 103.7, 93.3, 62.1.",
+    "The example gives end shears only; the span of the model is arbitrary."
+   ]
+  },
+  "G.5": {
+   "title": "Round HSS in shear",
+   "pages": "G-11 to G-12 (PDF 247-248)",
+   "shape": "HSS16.000X0.375",
+   "Fy": 50,
+   "inputs": {
+    "span_ft": 32,
+    "Vu": 180,
+    "Va": 120
+   },
+   "printed": {
+    "D_t": 45.8,
+    "Lv": 192,
+    "Fcr_a": 112,
+    "Fcr_b": 73.0,
+    "Fcr": 30.0,
+    "Vn": 258,
+    "phiVn": 232,
+    "Vn_over_Omega": 155
+   },
+   "notes": [
+    "Printed inconsistency: 258/1.67 = 154.49; the example prints 155 (0.3 %, inside the policy).",
+    "Uniform load on the 32 ft span; Lv = half the span."
+   ]
+  },
+  "G.6": {
+   "title": "Doubly symmetric shape in minor-axis shear",
+   "pages": "G-13 to G-14 (PDF 249-250)",
+   "shape": "W21X48",
+   "Fy": 50,
+   "inputs": {
+    "Vu": 120,
+    "Va": 80.0
+   },
+   "printed": {
+    "bf_2tf": 9.47,
+    "Vn": 210,
+    "phiVn": 189,
+    "Vn_over_Omega": 126
+   },
+   "notes": [
+    "The example gives end shears only; the span of the model is arbitrary."
+   ]
+  },
+  "H.1B": {
+   "title": "W14x99, compression and biaxial flexure: Eq. H1-1a (Manual table strengths)",
+   "pages": "H-4 to H-5 (PDF 266-267)",
+   "shape": "W14X99",
+   "Fy": 50,
+   "inputs": {
+    "L_ft": 14.0,
+    "LRFD": {
+     "Pr": 400,
+     "Mrx_kipft": 250,
+     "Mry_kipft": 80.0
+    },
+    "ASD": {
+     "Pr": 267,
+     "Mrx_kipft": 167,
+     "Mry_kipft": 53.3
+    }
+   },
+   "printed": {
+    "LRFD": {
+     "Pc": 1130,
+     "Mcx_kipft": 642,
+     "Mcy_kipft": 311,
+     "Pr_over_Pc": 0.354,
+     "interaction": 0.929
+    },
+    "ASD": {
+     "Pc": 750,
+     "Mcx_kipft": 427,
+     "Mcy_kipft": 207,
+     "Pr_over_Pc": 0.356,
+     "interaction": 0.933
+    }
+   },
+   "notes": [
+    "The available strengths are printed as Manual Table 6-1 values for Lc = Lb = 14 ft.",
+    "The example gives the required strengths only (from a second-order analysis), no loads and no moment diagram: the model applies the axial force and equal and opposite end moments, i.e. uniform moment diagrams, for which Eq. F1-1 gives Cb = 1.0."
+   ]
+  },
+  "H.3": {
+   "title": "W14x82, tension and biaxial flexure: D2-1, F2-2, F6-1, H1-1b",
+   "pages": "H-8 to H-11 (PDF 270-273)",
+   "shape": "W14X82",
+   "Fy": 50,
+   "Fu": 65,
+   "inputs": {
+    "L_ft": 30.0,
+    "Cb_table": 1.14,
+    "Cb_used": 1.41,
+    "LRFD": {
+     "Pr": 174,
+     "Mrx_kipft": 192,
+     "Mry_kipft": 67.6
+    },
+    "ASD": {
+     "Pr": 116,
+     "Mrx_kipft": 128,
+     "Mry_kipft": 45.1
+    }
+   },
+   "printed": {
+    "Lp_ft": 8.76,
+    "Lr_ft": 33.2,
+    "Pn": 1200,
+    "Mp_kipin": 6950,
+    "Mnx_kipin": 6560,
+    "Mnx_kipft": 547,
+    "Mny_kipin": 2240,
+    "Mny_kipft": 187,
+    "LRFD": {
+     "Pc": 1080,
+     "Mcx_kipft": 492,
+     "Mcy_kipft": 168,
+     "Pr_over_Pc": 0.161,
+     "interaction": 0.873
+    },
+    "ASD": {
+     "Pc": 719,
+     "Mcx_kipft": 328,
+     "Mcy_kipft": 112,
+     "Pr_over_Pc": 0.161,
+     "interaction": 0.874
+    }
+   },
+   "notes": [
+    "The moments are due to uniformly distributed loads on the 30 ft member (problem statement); Lp and Lr are printed as Manual Table 3-2 values.",
+    "Cb = 1.41 = 1.24 x 1.14: the example applies the optional increase of Spec. H1.2 (Eq. H1-2) to Cb = 1.14. The engine does not apply that increase; Cb = 1.41 is a design variable here. The Cb the engine itself derives from the diagram is compared with the printed 1.14.",
+    "No holes (problem statement): An = Ag, U = 1. Fu = 65 ksi is the value the document prints for the same steel in Example D.1; rupture does not govern."
+   ]
+  },
+  "H.4": {
+   "title": "W10x33, compression and biaxial flexure with B1: F2-2, F6-1, H1-1b",
+   "pages": "H-12 to H-15 (PDF 274-277)",
+   "shape": "W10X33",
+   "Fy": 50,
+   "inputs": {
+    "L_ft": 14.0,
+    "Cb": 1.14,
+    "LRFD": {
+     "Pr": 30.0,
+     "Mx1_kipft": 90.0,
+     "My1_kipft": 12.0
+    },
+    "ASD": {
+     "Pr": 20.0,
+     "Mx1_kipft": 60.0,
+     "My1_kipft": 8.0
+    }
+   },
+   "printed": {
+    "Lp_ft": 6.85,
+    "Lr_ft": 21.8,
+    "Mp_kipin": 1940,
+    "Mnx_kipin": 1820,
+    "Mnx_kipft": 152,
+    "Mny_kipin": 700,
+    "Mny_kipft": 58.3,
+    "LRFD": {
+     "B1x": 1.02,
+     "B1y": 1.09,
+     "Mrx_kipft": 91.8,
+     "Mry_kipft": 13.1,
+     "Pc": 253,
+     "Mcx_kipft": 137,
+     "Mcy_kipft": 52.5,
+     "Pr_over_Pc": 0.119,
+     "interaction": 0.979
+    },
+    "ASD": {
+     "B1x": 1.02,
+     "B1y": 1.09,
+     "Mrx_kipft": 61.2,
+     "Mry_kipft": 8.72,
+     "Pc": 168,
+     "Mcx_kipft": 91.0,
+     "Mcy_kipft": 34.9,
+     "Pr_over_Pc": 0.119,
+     "interaction": 0.982
+    }
+   },
+   "notes": [
+    "The first-order moments are due to uniformly distributed loads (problem statement). The example amplifies them by B1 (Appendix 8, Cm = 1.0). The engine has no B1: the model is analysed second order by the engine (P-delta of the member, at 1.0 times the LRFD loads and 1.6 times the ASD loads), and the engine's required moments are compared with the printed B1 M.",
+    "Pc is printed as a Manual Table 6-1 value and Lp, Lr as Manual Table 3-2 values; Cb = 1.14 is the printed value (design variable)."
+   ]
+  },
+  "H.5C": {
+   "title": "Rectangular HSS6x4x1/4: available shear (G4) and flexural (F7) strengths used in the torsion interaction",
+   "pages": "H-20 to H-23 (PDF 282-285)",
+   "shape": "HSS6X4X1/4",
+   "Fy": 50,
+   "inputs": {
+    "span_ft": 8,
+    "wu_kip_per_ft": 2.76,
+    "wa_kip_per_ft": 1.84,
+    "Vu": 11.0,
+    "Va": 7.36
+   },
+   "printed": {
+    "b_t": 14.2,
+    "h_t": 22.8,
+    "h": 5.3,
+    "Aw": 2.47,
+    "shear_limit": 59.2,
+    "Vn": 74.1,
+    "phiVn": 66.7,
+    "Vn_over_Omega": 44.4,
+    "Mp_kipin": 427,
+    "lambda_p_flange": 27.0,
+    "lambda_p_web": 58.3,
+    "Lp_in": 143,
+    "phiMn_kipin": 384,
+    "Mn_over_Omega_kipin": 256
+   },
+   "notes": [
+    "The load of the example acts with an eccentricity and twists the beam; torsion (Spec. H3) is outside the engine's scope, so the model carries the load without the eccentricity and only the shear and flexural strengths are compared.",
+    "The example cites the Lp equation as Spec. Eq. F7-12; in ANSI/AISC 360-22 as supplied it is Eq. F7-10."
+   ]
+  },
+  "III.RB.W16x26": {
+   "title": "Part III, roof beams at the east and west ends (W16x26), full lateral support",
+   "pages": "III-13 to III-14 (PDF 953-954)",
+   "shape": "W16X26",
+   "Fy": 50,
+   "inputs": {
+    "span_ft": 22.5,
+    "wu_kip_per_ft": 0.705,
+    "wa_kip_per_ft": 0.571,
+    "Ru": 7.93,
+    "Ra": 6.42,
+    "Mu_kipft": 44.6,
+    "Ma_kipft": 36.1,
+    "bracing": "continuous"
+   },
+   "printed": {
+    "phiMn_kipft": 166,
+    "Mn_over_Omega_kipft": 110,
+    "phiVn": 106,
+    "Vn_over_Omega": 70.5
+   },
+   "notes": [
+    "The strengths are printed as Manual Table 6-1 values. The shape is one of those that Spec. G2.1(a) excludes, so its shear strength follows G2.1(b) (Cv1 by Eq. G2-3, phi = 0.90, Omega = 1.67)."
+   ]
+  },
+  "III.MF.Beam.W24x55": {
+   "title": "Part III, moment frame roof beam (W24x55): flexural strength at Lb = 10 ft and shear strength",
+   "pages": "III-96 to III-97 (PDF 1036-1037)",
+   "shape": "W24X55",
+   "Fy": 50,
+   "inputs": {
+    "Lb_ft": 10.0,
+    "LRFD": {
+     "Mr_kipft": 385,
+     "Cb": 1.86
+    },
+    "ASD": {
+     "Mr_kipft": 268,
+     "Cb": 1.85
+    }
+   },
+   "printed": {
+    "LRFD": {
+     "Lb0_Mc_kipft": 503,
+     "Cb1_Mc_kipft": 386,
+     "Mc_kipft": 503,
+     "Vc": 252
+    },
+    "ASD": {
+     "Lb0_Mc_kipft": 334,
+     "Cb1_Mc_kipft": 257,
+     "Mc_kipft": 334,
+     "Vc": 167
+    }
+   },
+   "notes": [
+    "The strengths are printed as Manual Table 6-1 values (Lb = 0, and Lb = 10 ft for Cb = 1.0); Cb is printed 'from computer output' and is a design variable here.",
+    "The example gives neither the span nor the moment diagram of the beam. The model is ONE unbraced segment of 10 ft under a uniform moment equal to the printed required moment; with Cb given, the compared strengths do not depend on that choice. The example prints no required shear: the shear strength is compared, the model has no shear demand.",
+    "The shape is one of those that Spec. G2.1(a) excludes: shear strength by G2.1(b)."
+   ]
+  }
+ }
+}

@@ -188,8 +188,11 @@ def build() -> dict:
         },
         "allOf": [
             variant("standard", {
-                "shape": text("Shape designation exactly as in the AISC Shapes Database v16.0 "
-                              "(e.g. \"W14X90\"). Needs the user-supplied database file.", minLength=1,
+                "shape": text("Shape designation of the AISC Shapes Database v16.0: its AISC_Manual_Label or "
+                              "EDI_Std_Nomenclature (e.g. \"W14X90\") or its metric label; letter case and "
+                              "spaces do not matter. Angles (L, 2L) are refused. Needs the user-supplied "
+                              "database file (docs/SHAPES_DATABASE.md); without it the model is refused.",
+                              minLength=1,
                               examples=["W14X90"]),
                 "overrides": overrides}, ["shape"]),
             variant("properties", {

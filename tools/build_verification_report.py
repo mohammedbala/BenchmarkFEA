@@ -9,6 +9,11 @@ Nothing in the report is typed by hand: every number comes from ``benchfea.verif
 problems of verification/problems), ``verify_model`` on the model bank of tests/independent (the models
 written for the independent review of the solver, stable and unstable) and the tier-F coverage registry.
 Exit code 1 if an active problem fails or a problem directory is invalid.
+
+Problems that name standard shapes need the user's own copy of the AISC Shapes Database v16.0
+(docs/SHAPES_DATABASE.md).  Without it they are "not run": the report says so in its summary, counts them
+neither as passed nor as failed, and prints no number for them.  The report committed to the repository
+is generated WITH the database; a report generated without it is a different, shorter statement.
 """
 from __future__ import annotations
 
@@ -47,6 +52,10 @@ def source_text(src: dict) -> str:
         if src.get(k):
             parts.append(f"{k}: {src[k]}")
     return "; ".join(p for p in parts if p)
+
+
+def source_dir(r) -> str:
+    return Path(r.directory).parent.name
 
 
 def tier_state(t) -> str:
@@ -103,14 +112,14 @@ def evidence_section(report) -> list:
          "that reproduce; `derived-here` = tier A. Printed values of such a source that do NOT reproduce are kept "
          "as separate problems `<id>-vendor-printed`, quarantined. Targets *by construction* are printed numbers "
          "the model was calibrated on (no evidence).", "",
-         "| source | basis | problems | passed | quarantined | failed | targets of the passed problems: printed in "
-         "the source | by construction | recomputed here | derived here |",
-         "|---|---|---|---|---|---|---|---|---|---|"]
+         "| source | basis | problems | passed | quarantined | failed | not run | targets of the passed problems: "
+         "printed in the source | by construction | recomputed here | derived here |",
+         "|---|---|---|---|---|---|---|---|---|---|---|"]
     rows, total = {}, {"printed": 0, "byConstruction": 0, "recomputed": 0, "derived": 0}
     only_recomputed = 0
     for r in report.problems:
         key = (Path(r.directory).parent.name, r.basis or "-")
-        row = rows.setdefault(key, {"n": 0, "passed": 0, "quarantined": 0, "failed": 0, "invalid": 0,
+        row = rows.setdefault(key, {"n": 0, "passed": 0, "quarantined": 0, "failed": 0, "invalid": 0, "not-run": 0,
                                     "printed": 0, "byConstruction": 0, "recomputed": 0, "derived": 0})
         row["n"] += 1
         row[r.outcome] = row.get(r.outcome, 0) + 1
@@ -123,8 +132,8 @@ def evidence_section(report) -> list:
                 only_recomputed += 1
     for (slug, basis), row in sorted(rows.items()):
         L.append(f"| {slug} | {basis} | {row['n']} | {row['passed']} | {row['quarantined']} | "
-                 f"{row['failed'] + row['invalid']} | {row['printed']} | {row['byConstruction']} | {row['recomputed']} | "
-                 f"{row['derived']} |")
+                 f"{row['failed'] + row['invalid']} | {row['not-run']} | {row['printed']} | {row['byConstruction']} | "
+                 f"{row['recomputed']} | {row['derived']} |")
     n_pass = sum(1 for r in report.problems if r.outcome == "passed")
     L += ["", f"Targets of the {n_pass} passed problem(s): {total['printed']} printed in a source, "
           f"{total['byConstruction']} reproduced by construction, {total['recomputed']} recomputed here from a "
@@ -139,7 +148,9 @@ def library_section(report) -> list:
         return L + ["No problem directory found.", ""]
     c = report.counts()
     L += [f"{len(report.problems)} problem(s): **{c['passed']} passed**, **{c['failed']} failed**, "
-          f"**{c['quarantined']} quarantined**, **{c['invalid']} invalid**.", "",
+          f"**{c['quarantined']} quarantined**, **{c['invalid']} invalid**"
+          + (f", **{c['not-run']} not run** (they require the AISC Shapes Database v16.0, which was not available; "
+             "neither passed nor failed)" if c["not-run"] else "") + ".", "",
           "Columns: *outcome* of the problem (targets + tiers that show a disagreement); *largest* = largest "
           "relative difference between a target and the engine; *model record* = status of `verify_model` on "
           "the problem's model (a model is `verified` only if every applicable tier passed; a model that fewer "
@@ -162,6 +173,8 @@ def library_section(report) -> list:
               f"Basis: {r.basis}.", ""]
         for e in r.errors:
             L.append(f"* INVALID: {esc(e)}")
+        if r.outcome == "not-run":
+            L.append(f"* NOT RUN: {esc(r.not_run_reason)}")
         if r.targets:
             L += ["| target | expected | engine | difference | relative | tolerance | |", "|---|---|---|---|---|---|---|"]
             for t in r.targets:
@@ -189,13 +202,14 @@ def library_section(report) -> list:
 
 
 def quarantine_section(report, bank) -> list:
-    L = ["## 3. Quarantined, failed and invalid cases", ""]
+    L = ["## 3. Quarantined, failed, invalid and not-run cases", ""]
     rows = [r for r in report.problems if r.outcome != "passed"]
     if not rows:
         L += ["Problem library: none.", ""]
     for r in rows:
         slug = Path(r.directory).parent.name
         L.append(f"* **`{slug}/{r.id}`** — {r.outcome}. "
+                 + (esc(r.not_run_reason) + " " if r.outcome == "not-run" else "")
                  + (esc(r.quarantine.get("diagnosis", "")) if r.quarantine else "")
                  + (" Findings: " + esc("; ".join(r.failures + r.errors)) if (r.failures or r.errors) else ""))
     L.append("")
@@ -342,7 +356,8 @@ def main(argv=None) -> int:
          "## 1. Summary", "",
          "Software: " + ", ".join(f"{k} {v or 'not installed'}" for k, v in versions.items()) + ".", "",
          f"* Problem library: {len(report.problems)} problem(s) — {c['passed']} passed, {c['failed']} failed, "
-         f"{c['quarantined']} quarantined, {c['invalid']} invalid.",
+         f"{c['quarantined']} quarantined, {c['invalid']} invalid"
+         + (f", {c['not-run']} not run (shapes database absent)" if c["not-run"] else "") + ".",
          f"* Of the {c['passed']} passed problem(s), "
          f"{sum(1 for r in report.problems if r.outcome == 'passed' and r.model_record and r.model_record.status == 'verified')} "
          "have a model whose record is `verified` (every applicable tier passed, including the cross-check by two "
@@ -352,6 +367,34 @@ def main(argv=None) -> int:
         L.append(f"* Model bank: {len(bank)} model(s) — {n_v} verified, "
                  f"{sum(1 for _, r in bank if r.status == 'quarantined')} quarantined, "
                  f"{sum(1 for _, r in bank if r.status == 'refused')} refused by the engine.")
+    needs_db = [r for r in report.problems if r.requires]
+    if needs_db:
+        by_source = {}
+        for r in needs_db:
+            by_source[source_dir(r)] = by_source.get(source_dir(r), 0) + 1
+        which = ", ".join(f"the {n} problems of `{k}`" for k, n in sorted(by_source.items()))
+        L.append(f"* **Problems that need the AISC Shapes Database v16.0: {len(needs_db)}** ({which}; each says so under "
+                 "\"limits\" in section 2.1). They name standard shapes and take their section "
+                 "properties at run time from the user's own copy of the database, which is not part of the "
+                 "repository; no value of it is stored here.")
+        if c["not-run"]:
+            L.append(f"* **The database was absent for this report: {c['not-run']} of them were NOT RUN.** They are "
+                     "neither passed nor failed, and no number is printed for them.")
+        else:
+            def n(outcome, without):
+                return sum(1 for r in report.problems if r.outcome == outcome and (not r.requires or not without))
+            rest = [r for r in report.problems if not r.requires]
+            L.append(f"* **The database was present for this report and all {len(needs_db)} were run** "
+                     f"({sum(1 for r in needs_db if r.outcome == 'passed')} passed, "
+                     f"{sum(1 for r in needs_db if r.outcome == 'quarantined')} quarantined, "
+                     f"{sum(1 for r in needs_db if r.outcome in ('failed', 'invalid'))} failed or invalid). "
+                     f"**A user without the database sees something else:** `benchfea verify --all` then reports "
+                     f"these {len(needs_db)} as `NOT RUN` (neither passed nor failed, exit code unaffected) and the "
+                     f"other {len(rest)} as here: {n('passed', True)} passed, {n('failed', True)} failed, "
+                     f"{n('quarantined', True)} quarantined, {n('invalid', True)} invalid, {len(needs_db)} not run. "
+                     "Nothing in sections 2 and 3 about those problems can be recomputed without the database; the "
+                     "model bank (section 4) and the tier-F registry (section 5) are read without it, but "
+                     "the registry entries marked as needing the database cannot be recomputed either.")
     L += [f"* Run time of this report: {time.perf_counter() - t0:.0f} s (single BLAS thread).", ""]
     L += evidence_section(report)
     L += library_section(report) + quarantine_section(report, bank)

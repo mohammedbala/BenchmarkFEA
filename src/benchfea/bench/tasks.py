@@ -90,9 +90,16 @@ def derived_seed(family: str, curve_ball: str, seed: int, difficulty: int, attem
 
 
 def case_key(family: str, curve_ball: str, seed: int, difficulty: int) -> dict:
+    """What a case is a function of.  ``designCoverage`` names the set of clause items the tier F
+    registry counts as covered (``verify.coverage_digest``): which design results are verified
+    references -- and with it the design-ratio quantities, the design-only cases and the design tasks --
+    depends on that set, so a case, its cache entry and its task ids change when the set changes.  The
+    generator seeds (``derived_seed``) do not depend on it: the same base models are drawn."""
+    from ..verify import tier_f
     return {"family": family, "curveBall": curve_ball, "seed": int(seed), "difficulty": int(difficulty),
             "versions": {"task": TASK_VERSION, "generator": GENERATOR_VERSION,
-                         "curveBall": curveballs.CURVEBALL_VERSION, "engine": __version__}}
+                         "curveBall": curveballs.CURVEBALL_VERSION, "engine": __version__,
+                         "designCoverage": tier_f.coverage_digest()}}
 
 
 def _key_hash(key: dict) -> str:
@@ -125,7 +132,9 @@ def _base_model(family: str, gseed: int, difficulty: int, cache_dir, foreign_cac
     The model is renamed (the generator's name states the seed) BEFORE anything is verified."""
     path = None
     if cache_dir:
-        path = Path(cache_dir) / f"base-{family}-L{difficulty}-g{gseed}-{GENERATOR_VERSION}-{TASK_VERSION}.json.gz"
+        from ..verify import tier_f
+        path = Path(cache_dir) / (f"base-{family}-L{difficulty}-g{gseed}-{GENERATOR_VERSION}-{TASK_VERSION}-"
+                                  f"{tier_f.coverage_digest()}.json.gz")
         hit = _read_cache(path)
         if hit is not None:
             return hit
@@ -411,8 +420,9 @@ def _has(results: dict, q: dict) -> bool:
         return False
 
 
-def _design_quantity(design: dict, other: dict | None, n: int) -> dict | None:
-    """The design member whose governing ratio the curve ball moved most (the largest ratio otherwise)."""
+def _design_quantity(design: dict, other: dict | None, n: int, min_move: float = 0.0) -> dict | None:
+    """The design member whose governing ratio the curve ball moved most (the largest ratio otherwise).
+    ``min_move``: None unless that ratio moved by at least this (relative to the larger of the two)."""
     best = None
     for mid, m in design["members"].items():
         g = m.get("governing")
@@ -426,7 +436,7 @@ def _design_quantity(design: dict, other: dict | None, n: int) -> dict | None:
                 move = abs(r - float(g0["ratio"])) / max(abs(r), abs(float(g0["ratio"])), 1e-12)
         if best is None or (move, r) > best[0]:
             best = ((move, r), mid, r)
-    if best is None:
+    if best is None or best[0][0] < min_move:
         return None
     return {"kind": "designRatio", "designMember": best[1], "value": best[2], "unit": "-",
             "dimension": "dimensionless", "floor": 1.0e-3 * max(abs(best[2]), 1e-12), "id": f"q{n}"}
@@ -656,9 +666,11 @@ def design_feasible(document: dict) -> tuple:
     (design status ``pass`` or ``conditional``)."""
     from .. import design as design_module
     from ..solve import analyze
+    from ..solve.nonlinear import verdict_only
     try:
         model = build_model(curveballs.record.plain_copy(document))
-        results = analyze(model, strict=True)
+        with verdict_only():        # a model beyond its critical load is refused without computing by how much
+            results = analyze(model, strict=True)
     except ModelInvalid as e:
         return False, "analysis refused: " + ", ".join(sorted({p.code for p in e.problems}))
     dres = design_module.check(model, results)
@@ -668,7 +680,7 @@ def design_feasible(document: dict) -> tuple:
     return True, ""
 
 
-def reference_design(document: dict, catalogue: dict) -> dict | None:
+def reference_design(document: dict, catalogue: dict, memo_path=None) -> dict | None:
     """The REFERENCE design of a design task: best found by this deterministic search, NOT a proven
     optimum.
 
@@ -680,10 +692,22 @@ def reference_design(document: dict, catalogue: dict) -> dict | None:
     3. step 2 is repeated until a pass changes nothing (at most ``DESIGN_MAX_PASSES`` passes).
 
     Feasible: ``design_feasible``.  Returns ``{"sections": {member: name}, "groupSections", "weight",
-    "evaluations", "search"}``."""
+    "evaluations", "search"}``.
+
+    ``design_feasible`` is a function of the model alone, so the verdict of an assignment that was
+    tried before is not computed again (the last pass repeats trials of the pass before);
+    ``evaluations`` counts the trials of the search as stated above, repeated ones included.  With
+    ``memo_path`` the verdicts are also kept in that file, so that an interrupted search (minutes to
+    more than an hour on a large second-order frame) continues where it stopped.  Neither changes the
+    result."""
     opts = catalogue["options"]
     current = {sid: len(o) - 1 for sid, o in opts.items()}
     n_eval = 0
+    order = list(opts)
+    memo = (_read_cache(memo_path) or {}) if memo_path else {}
+    if memo.get("groups") != order or memo.get("options") != [len(opts[sid]) for sid in order]:
+        memo = {"groups": order, "options": [len(opts[sid]) for sid in order], "verdicts": {}}
+    verdicts = memo["verdicts"]
 
     def assignment(idx):
         return {mid: opts[sid][idx[sid]] for sid, members in catalogue["groups"].items() for mid in members}
@@ -691,7 +715,12 @@ def reference_design(document: dict, catalogue: dict) -> dict | None:
     def feasible(idx):
         nonlocal n_eval
         n_eval += 1
-        return design_feasible(design_document(document, catalogue, assignment(idx)))[0]
+        k = ",".join(str(idx[sid]) for sid in order)
+        if k not in verdicts:
+            verdicts[k] = design_feasible(design_document(document, catalogue, assignment(idx)))[0]
+            if memo_path:
+                _write_cache(Path(memo_path), memo)
+        return verdicts[k]
 
     if not feasible(current):
         return None
@@ -759,9 +788,13 @@ def _statement(task_type: str, mode: str, family: str, body: list, answer_exampl
                      + ["", "Submit your answer as JSON of this form:", json.dumps(answer_example, indent=1)])
 
 
-def make_task(case: dict, task_type: str, mode: str, *, foreign_cache=None) -> tuple:
+def make_task(case: dict, task_type: str, mode: str, *, foreign_cache=None, cache_dir=None) -> tuple:
     """(task, answers) of a verified case; raises :class:`TaskUnavailable` when the task type cannot
-    be served on it with a verified reference (the reason says why)."""
+    be served on it with a verified reference (the reason says why).
+
+    ``cache_dir``: the reference design of a design task (the search and the verification of what it
+    found -- minutes on a large frame) is kept there, keyed by the case; it is a function of the case
+    alone, so a second build re-reads it."""
     if task_type not in TASK_TYPES:
         raise ValueError(f"task type must be one of {TASK_TYPES}, not {task_type!r}")
     if mode not in MODES:
@@ -841,14 +874,21 @@ def make_task(case: dict, task_type: str, mode: str, *, foreign_cache=None) -> t
         # earns nothing on them, so a repair can be told from no repair
         qs = [] if cls == "design-only" else select_quantities(
             bv["reference"], other, draw, moved_by=1.5 * REPAIR_TOLERANCE["zero"], allow_unmoved=other is None)
-        if not qs:
+        if not qs and cls != "design-only":
             raise TaskUnavailable("the curve ball moves no significant result of the intended design beyond the "
                                   "zero-credit error of a repair: a repair could not be told from no repair")
         design_ok = _verified(bdv)
-        if design_ok:
-            dq = _design_quantity(bdv["designReference"], (dv or {}).get("designReference"), len(qs) + 1)
+        if design_ok and _verified(dv):
+            # the same rule for the design ratio: asked for only if the curve ball moved it beyond the
+            # zero-credit error (a ratio the model as given already has would earn credit without a repair)
+            dq = _design_quantity(bdv["designReference"], dv["designReference"], len(qs) + 1,
+                                  min_move=1.5 * REPAIR_TOLERANCE["zero"])
             if dq:
                 qs.append(dq)
+        if not qs:
+            raise TaskUnavailable("the curve ball changes design data only and moves no governing design ratio of "
+                                  "the intended design beyond the zero-credit error of a repair: a repair could "
+                                  "not be told from no repair")
         tol = REPAIR_TOLERANCE
         criteria = {"stable": "the submitted model is accepted by the validator and analysed by the engine",
                     "verified": "the reference of the submitted model passes the verification pipeline "
@@ -880,11 +920,24 @@ def make_task(case: dict, task_type: str, mode: str, *, foreign_cache=None) -> t
     else:                                                         # design
         from ..verify import verify_model
         catalogue = catalogue_for(pdoc, case["units"])
-        ref = reference_design(pdoc, catalogue)
+        path = Path(cache_dir) / f"design-{_key_hash(key)[:16]}.json.gz" if cache_dir else None
+        hit = _read_cache(path) if path else None
+        if hit is not None:
+            ref, rv = hit["reference"], hit["verification"]
+        else:
+            memo = Path(cache_dir) / f"design-search-{_key_hash(key)[:16]}.json.gz" if cache_dir else None
+            ref = reference_design(pdoc, catalogue, memo)
+            rv = None
+            if ref is not None:
+                ref_doc = design_document(pdoc, catalogue, ref["sections"])
+                rv = verify_model(ref_doc, design=True, budget=VERIFY_BUDGET, cache=foreign_cache).to_dict(volatile=False)
+                rv.pop("reference", None)                         # the documents are not needed again
+                rv.pop("designReference", None)
+            ref, rv = json.loads(json.dumps([ref, rv]))               # exactly what a cache hit returns
+            if path:
+                _write_cache(path, {"reference": ref, "verification": rv})
         if ref is None:
             raise TaskUnavailable("no feasible design with the heaviest catalogue sections: no reference design")
-        ref_doc = design_document(pdoc, catalogue, ref["sections"])
-        rv = verify_model(ref_doc, design=True, budget=VERIFY_BUDGET, cache=foreign_cache).to_dict(volatile=False)
         if rv["status"] != "verified":
             raise TaskUnavailable("the reference design is not verified: " + _quarantine_text(rv))
         given = model_weight(pdoc)

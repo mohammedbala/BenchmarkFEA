@@ -12,16 +12,25 @@ Nothing of the source is reproduced; input data and the printed results are give
 
 What the source gives and what it does not (the reason for the status of these problems, see README.md):
 
-given      geometry, loads, E (29,000 ksi is used in the examples' own evaluations), W12x65: Ag = 19.1 in^2
-           and Ix = 533 in^4, W18x40: Ix = 612 in^4, the stiffness factor (0.8 in C.1A, 1.0 in C.1B/C.1C),
-           the statement that the software accounts for P-Delta and P-delta;
+given      geometry, loads, E (29,000 ksi is used in the examples' own evaluations), the shapes by name
+           (W12x65 columns, W18x40 beam), W12x65: Ag = 19.1 in^2 and Ix = 533 in^4, W18x40: Ix = 612 in^4,
+           the stiffness factor (0.8 in C.1A, 1.0 in C.1B/C.1C), the statement that the software accounts
+           for P-Delta and P-delta;
 NOT given  the area of the W18x40, the properties of the leaning column and of its link, whether the
            software includes axial and shear deformation, the shear areas.
 
-Model here: axial deformation of the columns with the given Ag; beam, link and leaning column axially
-rigid (area 1e5 in^2: the beam's axial force is about 6 kips, its shortening with this area 1e-6 in); no
-shear deformation.  With an axially rigid beam the drifts at grid lines B and C coincide, so the
-source's "average of the drifts at B and C" is the drift at B.  No property is taken from a shape table.
+Model here ("the model as the source states it"): the two shapes BY NAME (sections of type "standard").
+Their properties - A and I_x of both, including the area of the W18x40 that the source does not print -
+come at run time from the user's own copy of the AISC Shapes Database v16.0 (docs/SHAPES_DATABASE.md);
+no value of the database is written here or in any file of this directory.  Each problem therefore holds
+a ``model.template.json`` (an input file that names the shapes) instead of a ``model.json``; without the
+database the problem is reported as "not run".  Axial deformation of columns and beam with the listed
+areas; link and leaning column axially rigid (area 1e5 in^2; not given by the source); NO shear
+deformation (the source does not say that its software includes it, and gives no shear area).  The beam
+shortens, so the drifts at grid lines B and C differ slightly: the target "average of the drifts at B and
+C" of the source is the horizontal displacement of the beam at midspan (the axial force of the beam is
+constant, its axial displacement varies linearly, so the midspan value IS the average of the two ends).
+Plane problem: the out-of-plane DOFs of all nodes are held.
 
 ASD: the source analyses at 1.6 times the ASD loads and prints reactions and moments divided by 1.6 and
 the drift undivided; the targets are 1.6 x the printed reactions and moments (C.1A, C.1B).  In C.1C the
@@ -36,16 +45,17 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from v2b_common import Library, P, disp, model, reac, station, sup  # noqa: E402
+from v2b_common import Library, P, model, reac, station, sup  # noqa: E402
 from quarantine import QUARANTINE  # noqa: E402
 
 WORK = ("American Institute of Steel Construction, Companion to the AISC Steel Construction Manual, Volume 1: "
         "Design Examples")
 NOTES = ("input data and targets read on the cited pages and figures; nothing of the source is reproduced. The "
-         "source's results are output of unnamed analysis software; the area of the W18x40, the leaning column and "
-         "link properties and the treatment of axial and shear deformation are not stated (see analysis)")
+         "source's results are output of unnamed analysis software; the area of the W18x40 (taken here from the "
+         "user's AISC Shapes Database v16.0 at run time, by the name of the shape), the leaning column and link "
+         "properties and the treatment of axial and shear deformation are not stated (see analysis)")
 H, SPAN, E = 240.0, 360.0, 29000.0
-A_COL, I_COL, I_BEAM, A_RIGID = 19.1, 533.0, 612.0, 1.0e5
+A_RIGID = 1.0e5
 
 # example -> case -> data.  w kip/ft, P kips (column loads), lean kips, N kip (lateral);
 # results: drift in., (moment kip-ft, base shear kips, vertical kips) for column B and column C
@@ -82,12 +92,12 @@ def frame_model(ex, case, order):
     nodes = {"B0": (0, 0), "B1": (0, H), "C0": (SPAN, 0), "C1": (SPAN, H)}
     plane = ("uz", "rx", "ry")
     supports = {"B0": sup("ux", "uy", *plane), "C0": sup("ux", "uy", *plane), "B1": sup(*plane), "C1": sup(*plane)}
-    sections = {"col": {"type": "properties", "description": "W12x65: Ag and Ix as given by the source; Iy = 1000 Ix "
-                                                             "(plane problem), J placeholder",
-                        "A": A_COL, "Iz": I_COL, "Iy": 1000.0 * I_COL, "J": 1.0},
-                "beam": {"type": "properties", "description": "W18x40: Ix as given by the source; area not given: "
-                                                              "axially rigid; Iy = 1000 Ix, J placeholder",
-                         "A": A_RIGID, "Iz": I_BEAM, "Iy": 1000.0 * I_BEAM, "J": 1.0}}
+    sections = {"col": {"type": "standard", "shape": "W12X65",
+                        "description": "column shape named by the source; properties from the user's shapes "
+                                       "database at run time (the source prints Ag = 19.1 in^2, Ix = 533 in^4)"},
+                "beam": {"type": "standard", "shape": "W18X40",
+                         "description": "beam shape named by the source; properties from the user's shapes "
+                                        "database at run time (the source prints Ix = 612 in^4 and no area)"}}
     members = {"colB": {"i": "B0", "j": "B1", "section": "col", "material": "M"},
                "colC": {"i": "C0", "j": "C1", "section": "col", "material": "M"},
                "beam": {"i": "B1", "j": "C1", "section": "beam", "material": "M"}}
@@ -117,10 +127,11 @@ def targets(ex, case, order):
     drift, colb, colc = d[order]
     f = d["div"]
     asd = " (ASD: the source prints the value divided by 1.6; the analysis is at 1.6 x the ASD loads)" if f != 1 else ""
-    out = [P(drift, disp("B1", "ux"), "in", note="drift = average of the drifts at grid lines B and C in the source; "
-                                                  "equal at B and C here (axially rigid beam)"
+    out = [P(drift, station("beam", "ux", rel=0.5), "in",
+             note="drift = average of the drifts at grid lines B and C in the source; here the axial displacement "
+                  "of the beam at midspan, which is that average (constant axial force in the beam)"
              + (" (ASD: printed 'prior to dividing by 1.6')" if f != 1 else ""),
-             signnote="the lateral load acts along +X; drift +X")]
+             signnote="the lateral load acts along +X; drift +X (beam local x = global X)")]
     for name, node, (mom, shear, vert), ssign in (("colB", "B0", colb, 1.0), ("colC", "C0", colc, -1.0)):
         out.append(P(mom, station(name, "Mz", rel=1.0), "kip in", factor=12.0 * f, sign=ssign,
                      note="column moment at the beam, printed in kip-ft" + asd,
@@ -147,29 +158,32 @@ def build(lib):
                            + (f", {d['lean']} kips on the leaning column" if X["lean"] else "")
                            + f", lateral load {d['N']} kip at the top of column B toward column C")
                 analysis = (
-                    f"{X['title']}, {case.upper()}: columns B and C W12x65 (Ag = 19.1 in^2, Ix = 533 in^4, given in "
-                    "Examples C.1A-C), 20 ft, pinned bases; beam W18x40 (Ix = 612 in^4, given in C.1C), 30 ft, rigidly "
-                    "connected; " + ("a pin-ended leaning column linked to column C by a pin-ended bar at roof level "
+                    f"{X['title']}, {case.upper()}: columns B and C W12x65, 20 ft, pinned bases; beam W18x40, 30 ft, "
+                    "rigidly connected; both shapes by name, with A and Ix from the user's AISC Shapes Database v16.0 "
+                    "at run time (the source prints Ag = 19.1 in^2 and Ix = 533 in^4 of the W12x65 and Ix = 612 in^4 "
+                    "of the W18x40, and no area of the W18x40); " + ("a pin-ended leaning column linked to column C by a pin-ended bar at roof level "
                                      "(30 ft to the right; the distance does not matter for rigid bars); "
                                      if X["lean"] else "no leaning column in the model of this example; ")
                     + f"E = 29,000 ksi x {X['k']:g}. Loads: {loadtxt}. "
                     + ("First-order analysis. " if order == "first" else
                        "Second-order analysis (the engine's members carry the exact stability functions: P-Delta and "
                        "P-delta). ")
-                    + "Plane frame in the global X-Y plane (Y vertical), out-of-plane DOFs held, Iy = 1000 Ix so that "
-                      "no out-of-plane buckling enters (the source's analysis is plane). NOT given by the source and "
-                      "chosen here: beam, link and leaning column axially rigid (A = 1e5 in^2); no shear deformation. "
-                      "The source's results are output of unnamed software.")
+                    + "Plane frame in the global X-Y plane (Y vertical), out-of-plane DOFs of all nodes held (the "
+                      "source's analysis is plane). NOT given by the source and chosen here: link and leaning column "
+                      "axially rigid (A = 1e5 in^2); no shear deformation (the source states neither that its "
+                      "software includes it nor a shear area). The source's results are output of unnamed software.")
                 lib.add(pid, f"AISC Design Example {ex[:2].upper()}.{ex[2:].upper()}: {order}-order frame results, "
                              f"{case.upper()}",
                         {"work": WORK, "edition": "Version 16.0 (2023)",
                          "location": f"{X['title'].split(' (')[0]}, {X['figs'][order]}, {case.upper()} column",
                          "pages": X["pages"], "notes": NOTES},
                         analysis, frame_model(ex, case, order), targets(ex, case, order),
-                        diagnosis=QUARANTINE.get(pid),
-                        limits="The source does not state the beam area, the leaning column / link properties or the "
-                               "treatment of axial and shear deformation in its software; see README.md for the "
-                               "measured influence of the choices made here.")
+                        diagnosis=QUARANTINE.get(pid), shapes_database=True,
+                        limits="Requires the user's AISC Shapes Database v16.0 (the source names the shapes and does "
+                               "not print every property); without it the problem is not run. The source does not "
+                               "state the leaning column / link properties or the treatment of axial and shear "
+                               "deformation in its software; see README.md for the measured influence of the choices "
+                               "made here.")
     unknown = set(QUARANTINE) - set(lib.problems)
     if unknown:
         raise SystemExit("quarantine.py names unknown problems: " + ", ".join(sorted(unknown)))

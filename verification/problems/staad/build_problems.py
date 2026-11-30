@@ -14,8 +14,11 @@ targets with the printed-precision tolerance, and those that do not reproduce ar
 separately with a diagnosis (quarantine.py).  STAAD.Pro's own results are not used as targets.
 
 Where a page's text and its input listing differ, the input listing defines the problem (noted in the
-problem).  Sections taken by a page from a shape table without printing the properties make the problem
-unusable unless the page prints the property that matters (README.md lists what was excluded).
+problem).  Two pages take their sections from the program's shape table (AISC designations) without
+printing the properties.  With the user's AISC Shapes Database such a problem could be built as a
+model.template.json that names the shapes (see ../aisc-commentary); both pages were re-examined on that
+basis and neither is added, because they leave the treatment of shear deformation unstated and it decides
+the result at the printed precision (README.md, "re-examined with the shapes database").
 
 Run:  python3 verification/problems/staad/build_problems.py
 """

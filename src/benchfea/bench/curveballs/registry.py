@@ -40,7 +40,9 @@ from .record import ChangeRecord, diff, plain_copy
 __all__ = ["CurveBall", "Candidate", "Context", "NotApplicable", "Perturbed", "register", "apply", "available",
            "get", "applicability", "CURVEBALL_VERSION", "MAX_CANDIDATES"]
 
-CURVEBALL_VERSION = "1"        # bump when a change alters the output of any (document, name, seed)
+CURVEBALL_VERSION = "1"        # bump when a change alters the perturbed document, the target or a measured value
+                               # of any (document, name, seed); it seeds the draws, so a bump redraws every curve
+                               # ball.  The wording of a note of the record is not such a change.
 MAX_CANDIDATES = 12            # candidates measured before giving up
 _REGISTRY: "dict[str, CurveBall]" = {}
 
@@ -316,8 +318,13 @@ def apply(document, name: str, seed: int = 0, *, effect_class: str | None = None
         if pert.ok:
             measured.update(effect)
             measured["perturbed"] = pert.summary()
-            reference = {"kind": "results", "note": "the reference solution is the analysis (and design) of the "
-                                                    "perturbed model, once verified"}
+            reference = {"kind": "results",
+                         "note": "the reference solution is the analysis (and design) of the perturbed model, and "
+                                 "only once it is verified: 'verified' has the one meaning of docs/VERIFICATION.md "
+                                 "(section 1) -- the reference passed every applicable tier of the verification "
+                                 "pipeline at the tolerances stated in its record; it does not mean reviewed, "
+                                 "approved or certified by anyone. In an answers file that record is the "
+                                 "'verification' entry next to this change record"}
         elif cls == "creates-mechanism":
             measured["perturbed"] = {"status": "unstable", "nMechanisms": pert.diagnosis["nMechanisms"]}
             reference = {"kind": "diagnosis", "note": "the perturbed model is a mechanism: the reference solution is "

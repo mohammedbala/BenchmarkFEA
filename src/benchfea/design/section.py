@@ -23,11 +23,14 @@ data itself says, and it is reported with every check:
 ================ ============================================================
 section          design view
 ================ ============================================================
-``standard``     database type W, M, S, HP -> rolled I-shape; web depth
-                 h = d - 2 k with k = the ``kdes`` column when the user's
-                 database has it (otherwise h is unknown and web-dependent
-                 checks are notChecked).  HSS with Ht, B -> rectangular HSS
-                 (t = ``tdes``); HSS/PIPE with OD -> round HSS (t = ``tdes``).
+``standard``     values LISTED in the user's shapes database, with that provenance
+                 in every input (``_from_database_shape``).  Type W, M, S, HP
+                 -> rolled I-shape: listed A, I, S, Z, J, Cw, rx, ry, rts, ho,
+                 bf/2tf, h/tw; web depth h = (listed h/tw) tw, or d - 2 kdes
+                 when h/tw is not listed (neither: web checks notChecked).
+                 HSS with Ht, B -> rectangular HSS: t = listed ``tdes``,
+                 listed flat widths h, b and ratios h/tdes, b/tdes.
+                 HSS/PIPE with OD -> round HSS: t = ``tdes``, listed D/t.
 ``I``            fillet radius r > 0 -> rolled I-shape, h = d - 2 tf - 2 r;
                  r = 0 (or absent) -> built-up welded I-shape, h = d - 2 tf.
 ``box``          box section (built-up, sharp corners): clear widths
@@ -237,15 +240,10 @@ class DesignSection:
         src = f"section:{sid}"
         common = dict(A=section.A, Ix=section.Iz, Iy=section.Iy, J=section.J, source=src, id=sid)
         moduli = dict(Sx=section.Sz, Zx=section.Zz, Sy=section.Sy, Zy=section.Zy)      # x = major = local z
-        if kind == "I" or (kind == "standard" and fam == "I"):
-            if kind == "standard":
-                fab, why = ROLLED, f"derived: shapes database type of {section.shape} (rolled shape)"
-                note = ()
-                if "k" not in dm:
-                    note = (f"section {sid!r}: the shapes database row gives no fillet dimension (column kdes), "
-                            "so the web depth h (AISC 360-22 B4.1b(a)) is unknown",)
-                extra = {"k": dm.get("k")}
-            elif dm.get("r", 0.0) > 0.0:
+        if kind == "standard":
+            return _from_database_shape(section, common, moduli)
+        if kind == "I":
+            if dm.get("r", 0.0) > 0.0:
                 fab, why = ROLLED, "derived: the section has a fillet radius r > 0 (rolled shape)"
                 note, extra = (), {"r": dm["r"]}
             else:
@@ -259,20 +257,97 @@ class DesignSection:
             note = (f"section {sid!r} (type box, sharp corners) is checked as a built-up box section "
                     "(AISC 360-22 B4.1b(e), Table B4.1a Case 8, Table E7.1 case (a), G4 box), not as an HSS",)
             return DesignSection.rectangular(BOX, H=dm["H"], B=dm["B"], t=dm["t"], notes=note, **common, **moduli)
-        if kind == "standard" and fam == "box":
-            note = ("t is the design wall thickness of the shapes database (AISC 360-22 B4.2)",)
-            return DesignSection.rectangular(RECT_HSS, H=dm["H"], B=dm["B"], t=dm["t"], notes=note, **common,
-                                             **moduli)
-        if kind == "pipe" or (kind == "standard" and fam == "pipe"):
+        if kind == "pipe":
             note = ("t is used as the design wall thickness (AISC 360-22 B4.2): the 0.93 factor for HSS made "
                     "to standards other than ASTM A1065 / A1085 is NOT applied by the engine",)
             common.pop("Ix"), common.pop("Iy")
             return DesignSection.round_hss(D=dm["D"], t=dm["t"], I=section.Iz, notes=note, S=section.Sz,
                                            Z=section.Zz, **common)
-        what = f"database shape type {fam!r}" if kind == "standard" else f"section type {kind!r}"
         return DesignSection.unsupported(
-            f"section {sid!r} ({what}) is outside the implemented scope (doubly symmetric I-shapes, "
-            "rectangular HSS / box sections, round HSS / pipe)", sid, section.A, section.Iz, section.Iy, src)
+            f"section {sid!r} (section type {kind!r}) is outside the implemented scope (doubly symmetric "
+            "I-shapes, rectangular HSS / box sections, round HSS / pipe)", sid, section.A, section.Iz,
+            section.Iy, src)
+
+
+#: SectionProps name -> the names of the design view that rest on it
+_DESIGN_NAMES = {"A": ("A",), "Iz": ("Ix",), "Iy": ("Iy",), "J": ("J",), "Cw": ("Cw",), "Sz": ("Sx",),
+                 "Zz": ("Zx",), "Sy": ("Sy",), "Zy": ("Zy",)}
+#: listed value -> the SectionProps names it was computed from by the database; if the input file
+#: overrides one of them, the listed value no longer belongs to the section and is not used
+_LISTED_DEPENDS = {"rx": ("A", "Iz"), "ry": ("A", "Iy"), "rts": ("Iy", "Cw", "Sz")}
+
+
+def _from_database_shape(section, common: dict, moduli: dict) -> "DesignSection":
+    """Design view of a section given by standard shape name.
+
+    The checks use the values LISTED in the user's shapes database wherever it lists them -- as the
+    AISC Design Examples do -- and say so in the provenance of every input: A, Ix, Iy, Zx, Zy, Sx, Sy,
+    J, Cw, rx, ry; for I-shapes rts, ho, bf/2tf, h/tw; for rectangular HSS the flat widths h, b and
+    h/tdes, b/tdes with the design wall thickness tdes; for round HSS and pipe D/t, OD and tdes.
+    Computed from listed values: the web depth of an I-shape, h = (listed h/tw) tw.  A property
+    replaced by ``overrides`` in the input file is reported as overridden, and a listed value that
+    depends on it (rx, ry, rts) is then not used.
+    """
+    p = section.props
+    sid, fam, dm, tab = section.id, p.family, dict(p.dims), dict(p.tabulated)
+    name = p.designation or section.shape
+    listed = f"section:{sid} = {name}; {p.provenance}" if p.provenance else f"section:{sid}"
+    over = f"section:{sid}: overrides of the input file"
+    sources = {"*": listed}
+    for prop in p.overridden:
+        for n in _DESIGN_NAMES.get(prop, ()):
+            sources[n] = over
+    notes = []
+    for n, deps in _LISTED_DEPENDS.items():
+        hit = [d for d in deps if d in p.overridden]
+        if hit and n in tab:
+            del tab[n]
+            notes.append(f"section {sid!r}: the listed {n} of {name} is not used because the input file "
+                         f"overrides {', '.join(hit)}")
+    common = dict(common, source=listed)
+    if fam == "I":
+        why = f"derived: shapes database type of {name} (rolled shape)"
+        ratio, tw = tab.get("h/tw"), dm["tw"]
+        extra = {}
+        if ratio is not None:
+            extra = {"web_ratio": ratio, "h": ratio * tw}
+            sources["web_ratio"] = listed
+        elif "k" in dm:
+            extra = {"k": dm["k"]}
+        else:
+            notes.append(f"section {sid!r}: the shapes database row lists neither h/tw nor the fillet "
+                         "dimension (column kdes), so the web depth h (AISC 360-22 B4.1b(a)) is unknown")
+        if tab.get("bf/2tf") is not None:
+            extra["flange_ratio"] = tab["bf/2tf"]
+            sources["flange_ratio"] = listed
+        return DesignSection.i_shape(
+            ROLLED, Cw=section.Cw, d=dm["d"], bf=dm["bf"], tf=dm["tf"], tw=tw, rx=tab.get("rx"),
+            ry=tab.get("ry"), rts=tab.get("rts"), ho=tab.get("ho"),
+            sources={**sources, "fabrication": why}, notes=tuple(notes), **extra, **common, **moduli)
+    if fam == "box":
+        notes.append("t is the design wall thickness tdes listed in the shapes database (AISC 360-22 B4.2)")
+        extra = {}
+        for key, col, ratio_col in (("h", "h", "h/tdes"), ("b", "b", "b/tdes")):
+            if tab.get(col) is not None:
+                extra[key] = tab[col]
+            if tab.get(ratio_col) is not None:
+                extra[f"{key}_ratio"] = tab[ratio_col]
+                sources[f"{key}_ratio"] = listed
+        return DesignSection.rectangular(RECT_HSS, H=dm["H"], B=dm["B"], t=dm["t"], rx=tab.get("rx"),
+                                         ry=tab.get("ry"), sources=sources, notes=tuple(notes), **extra,
+                                         **common, **moduli)
+    if fam == "pipe":
+        notes.append("t is the design wall thickness tdes listed in the shapes database (AISC 360-22 B4.2)")
+        common.pop("Ix"), common.pop("Iy")
+        if tab.get("D/t") is not None:
+            sources["ratio"] = listed
+        return DesignSection.round_hss(D=dm["D"], t=dm["t"], I=section.Iz, r=tab.get("rx"),
+                                       ratio=tab.get("D/t"), sources=sources, notes=tuple(notes),
+                                       S=section.Sz, Z=section.Zz, **common)
+    return DesignSection.unsupported(
+        f"section {sid!r} (database shape type {fam!r}) is outside the implemented scope (doubly symmetric "
+        "I-shapes, rectangular HSS / box sections, round HSS / pipe)", sid, section.A, section.Iz, section.Iy,
+        listed)
 
 
 def _inertia(A, I, r):

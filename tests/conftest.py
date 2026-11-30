@@ -17,8 +17,29 @@ FIXTURES = Path(__file__).parent / "fixtures"
 def _no_user_shapes_db(monkeypatch, tmp_path):
     """Tests never see a real user-supplied shapes database."""
     monkeypatch.setenv("BENCHFEA_SHAPES_DB", str(tmp_path / "absent-shapes-db.csv"))
-    monkeypatch.delenv("BENCHFEA_SHAPES_COLUMNS", raising=False)
-    monkeypatch.delenv("BENCHFEA_SHAPES_LENGTH_UNIT", raising=False)
+
+
+def _find_user_shapes_db():
+    """The user's own AISC Shapes Database, looked for ONCE when the tests start (before the fixture
+    above hides it): the path in BENCHFEA_SHAPES_DB, else data/user/ of the repository."""
+    from benchfea import shapes
+    path = shapes.find_database()
+    return path if path is not None and path.is_file() else None
+
+
+_USER_SHAPES_DB = _find_user_shapes_db()
+NO_SHAPES_DB = ("needs the AISC Shapes Database v16.0, which is not part of this repository: put your own "
+                "copy at data/user/aisc-shapes-database-v16.0.xlsx or set BENCHFEA_SHAPES_DB (see "
+                "data/user/README.md)")
+
+
+@pytest.fixture
+def shapes_db(monkeypatch):
+    """Path of the user's shapes database, made visible to the test; the test is SKIPPED without it."""
+    if _USER_SHAPES_DB is None:
+        pytest.skip(NO_SHAPES_DB)
+    monkeypatch.setenv("BENCHFEA_SHAPES_DB", str(_USER_SHAPES_DB))
+    return _USER_SHAPES_DB
 
 
 @pytest.fixture
@@ -45,9 +66,9 @@ SLOW_FUNCTIONS = {
     "tests/test_env.py::test_an_instance_without_a_verified_reference_is_refused_with_the_log",
     "tests/test_env.py::test_oracle_agent_scores_one_and_baseline_does_not",
     "tests/test_env.py::test_check_env",
-    "tests/test_tasks.py::test_design_only_case_is_quarantined_not_served",
-    "tests/test_tasks.py::test_design_task_and_reference_search_with_the_coverage_test_device",
-    "tests/test_scoring.py::test_design_scoring_with_the_coverage_test_device",
+    "tests/test_tasks.py::test_design_only_case_is_quarantined_when_tier_f_does_not_cover_it",
+    "tests/test_tasks.py::test_design_task_and_reference_search",
+    "tests/test_scoring.py::test_design_scoring",
     "tests/test_solve_roundoff_scales.py::test_buckling_result_says_when_the_lowest_mode_is_the_own_buckling_of_a_truss_member",
     "tests/test_solve_roundoff_scales.py::test_second_order_with_tension_only_bracing_under_gravity_is_solved_not_refused",
     "tests/test_solve_roundoff_scales.py::test_second_order_tension_only_result_against_opensees_and_pynite_with_the_same_active_set",
@@ -82,6 +103,7 @@ SLOW_FUNCTIONS = {
     "tests/test_scoring.py::test_repair_compares_physical_values_whatever_the_units_of_the_submission",
     "tests/test_scoring.py::test_every_served_task_is_solvable_by_the_reference_answer",
     "tests/test_verify_design_coverage.py::test_registry_is_up_to_date_with_the_design_tests",
+    "tests/test_verify_design_coverage.py::test_registry_is_up_to_date_in_full_with_the_users_shapes_database",
     "tests/test_generators.py::test_forced_features_appear_in_the_document_and_the_metadata",
     "tests/test_curveballs.py::test_apply_with_verification_accepts_only_a_verified_reference",
     "tests/test_curveballs.py::test_verification_route_is_recorded_and_degrading_targets_come_last",

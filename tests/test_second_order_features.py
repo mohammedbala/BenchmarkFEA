@@ -164,6 +164,41 @@ def test_load_beyond_the_elastic_critical_load_is_refused_with_the_buckling_fact
     assert set(e.value.results.combinations) == {"ok"}                   # the other combination is delivered
     partial = analyze(model, strict=False)
     assert set(partial.combinations) == {"ok"} and any("NO RESULTS for combination 'over'" in w for w in partial.warnings)
+    # verdict only (the search for a reference design tries many models): the same refusal with the same
+    # code and the same delivered combinations, without the bisection for the factor
+    from benchfea.solve.nonlinear import verdict_only
+    with verdict_only():
+        with pytest.raises(ModelRefused) as f:
+            analyze(model)
+    q = f.value.problems[0]
+    assert (q.code, q.path) == (p.code, p.path) and [x.code for x in f.value.problems] == [x.code for x in e.value.problems]
+    assert "buckling factor ~ not computed" in q.message
+    assert f.value.refused["combination 'over'"].info["bucklingFactor"] is None
+    assert set(f.value.results.combinations) == {"ok"}
+    with pytest.raises(ModelRefused) as g:                    # and the full message again outside the block
+        analyze(model)
+    assert g.value.problems[0].message == p.message
+
+
+def test_singular_iterate_of_a_frame_beyond_its_critical_load_is_a_refusal_not_a_crash():
+    """A frame whose loads exceed its critical load, where the tangent stiffness of a second-order iterate
+    is singular and the mechanism diagnosis inspects the member ends at a node: the diagnosis used to
+    fail on the beam-column pieces (they had no ``k_end_i`` / ``k_end_j``) and the analysis ended with an
+    AttributeError instead of the refusal.  Found by the search for the reference design of a design task."""
+    from pathlib import Path
+
+    from benchfea.solve.beamcolumn import BeamColumn
+    from benchfea.solve.nonlinear import verdict_only
+    doc = json.loads((Path(__file__).parent / "fixtures" / "second_order_singular_iterate.json").read_text())
+    model = build_model(copy.deepcopy(doc))
+    with verdict_only():
+        with pytest.raises(ModelRefused) as e:
+            analyze(model)
+    assert {p.code for p in e.value.problems} == {"stability.beyond-critical-load"}
+    # the piece offers the connection stiffnesses of its ends under the names the diagnosis reads
+    member = next(iter(model.members.values()))
+    piece = BeamColumn.build(model, member)
+    assert piece.k_end_i == tuple(member.k_end_i) and piece.k_end_j == tuple(member.k_end_j)
 
 
 def test_just_below_the_critical_load_the_analysis_still_converges():

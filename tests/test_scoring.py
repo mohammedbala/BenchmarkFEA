@@ -6,7 +6,7 @@ import json
 import math
 
 import pytest
-from bench_helpers import CELLS, case, full_coverage_registry, task
+from bench_helpers import case, task
 
 from benchfea.bench import scoring as S
 from benchfea.bench import tasks as T
@@ -75,7 +75,8 @@ def test_predict_scores():
     json.dumps(out)                                              # the record is plain JSON
     # the values of the model BEFORE the curve ball do not pass: the curve ball matters
     base = case("change")["base"]["verification"]["reference"]
-    stale = {"values": {x["id"]: T.extract(x, base) for x in public["quantities"]}}
+    base_design = case("change")["base"]["designVerification"]["designReference"]
+    stale = {"values": {x["id"]: T.extract(x, base, base_design) for x in public["quantities"]}}
     assert S.score_answer(public, answers, stale)["score"] < 0.2
 
 
@@ -153,11 +154,13 @@ def test_diagnose_mechanism_is_matched_to_the_verified_diagnosis():
 def test_repair_is_resolved_through_the_pipeline_and_compared_with_the_intended_design():
     public, answers = task("change", "repair")
     out = S.score_answer(public, answers, S.reference_answer(public, answers))
-    assert out["score"] == 1.0 and out["reasons"]["criteria"] == {"stable": True, "verified": True}
+    # the design results of the intended design are verified (tier F): a design criterion applies
+    assert out["score"] == 1.0 and out["reasons"]["criteria"] == {"stable": True, "verified": True, "design": True}
     assert out["reasons"]["pipeline"]["status"] == "verified" and out["reasons"]["failed"] == []
     # the model as given (no repair): stable and verified, but every named quantity is off
     out = S.score_answer(public, answers, {"model": public["model"]})
     assert out["score"] == 0.0 and out["reasons"]["criteria"]["verified"]
+    assert out["reasons"]["criteria"]["design"] is True          # its design checks pass; the quantities decide
     assert set(out["reasons"]["failed"]) == set(answers["reference"]["values"])
     assert all(r["relativeError"] > 0.10 for r in out["reasons"]["quantities"].values())
 
@@ -202,13 +205,10 @@ def test_repair_with_a_broken_model_scores_zero_with_the_validator_problems():
 
 
 # ------------------------------------------------------------------------------------------ design
-def test_design_scoring_with_the_coverage_test_device(monkeypatch):
-    """Scoring of a design task (feasibility gate x weight ratio), exercised with the tier-F test device
-    of bench_helpers (with the real registry this cell has no verified design results)."""
-    import benchfea.verify.tier_f as tier_f
-    monkeypatch.setattr(tier_f, "coverage_registry", full_coverage_registry)
-    c = T.build_case(*CELLS["change"])
-    public, answers = T.make_task(c, "design", "tool-allowed")
+def test_design_scoring(monkeypatch):
+    """Scoring of a design task (feasibility gate x weight ratio) on a model whose design results pass
+    tier F with the real registry."""
+    public, answers = task("change", "design")
     ref = answers["reference"]
     out = S.score_answer(public, answers, S.reference_answer(public, answers))
     assert out["score"] == 1.0 and out["reasons"]["criteria"] == {"feasible": True, "verified": True}
@@ -229,8 +229,10 @@ def test_design_scoring_with_the_coverage_test_device(monkeypatch):
                 {"sections": {members[0]: 7}}, {"sections": [1, 2]}, {}):
         out = S.score_answer(public, answers, bad)
         assert out["score"] == 0.0 and not out["valid"] and out["reasons"]["error"]
-    # without the device the same submission does not pass the gate: its design results are not verified
-    monkeypatch.undo()
+    # the verification gate: with a registry that covers nothing, the same submission is feasible but its
+    # design results are not verified, and the score is 0
+    import benchfea.verify.tier_f as tier_f
+    monkeypatch.setattr(tier_f, "coverage_registry", lambda: {"items": {}})
     out = S.score_answer(public, answers, S.reference_answer(public, answers))
     assert out["score"] == 0.0 and out["reasons"]["failed"] == ["verified"]
     assert out["reasons"]["pipeline"]["category"] == "not-covered"
@@ -274,7 +276,8 @@ def test_deeply_nested_answer_does_not_crash():
 
 
 def test_every_served_task_is_solvable_by_the_reference_answer():
-    for name, types in (("change", ("predict", "diagnose", "repair")), ("mechanism", ("diagnose", "repair"))):
+    for name, types in (("change", ("predict", "diagnose", "repair", "design")), ("mechanism", ("diagnose", "repair")),
+                        ("design_only", ("predict", "diagnose")), ("no_design", ("predict", "diagnose", "repair"))):
         for tt in types:
             for mode in T.MODES:
                 public, answers = task(name, tt, mode)

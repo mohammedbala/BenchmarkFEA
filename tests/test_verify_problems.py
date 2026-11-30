@@ -207,7 +207,7 @@ def test_quarantined_problem_is_reported_and_never_counted_as_passed(tmp_path):
     assert r.outcome == "quarantined" and all(t.passed for t in r.targets)      # still evaluated
     assert r.quarantine["diagnosis"] == "test: suspected misprint"
     lib = verify_library(tmp_path / "lib", tiers="AD")
-    assert lib.ok and lib.counts() == {"passed": 0, "failed": 0, "quarantined": 1, "invalid": 0}
+    assert lib.ok and lib.counts() == {"passed": 0, "failed": 0, "quarantined": 1, "invalid": 0, "not-run": 0}
 
 
 def test_unstable_or_refused_model_fails_the_problem(tmp_path):

@@ -18,7 +18,10 @@ convergence) are run by ``benchfea verify verification/problems/<source>/<id>`` 
 
 Usage:  python3 verification/problems/check_local_v2b.py [-v] [--table] [substring of "<source>/<id>" ...]
         (--table prints the index table of the README.md files from the current files and results)
-Exit code 0: every ACTIVE problem reproduces all its targets and every tolerance follows the policy.
+Exit code 0: every ACTIVE problem that could be run reproduces all its targets and every tolerance follows
+the policy.  A problem that requires the shapes database (model.template.json) is "not-run" when the
+user's database is absent: its tolerances are still checked against the policy, nothing is computed, and
+it counts neither as passed nor as failed.
 """
 from __future__ import annotations
 
@@ -30,7 +33,7 @@ from benchfea.model import build_model
 from benchfea.problems import ModelInvalid
 from benchfea.solve import analyze
 from benchfea.verify.policy import printed_precision_tolerance
-from benchfea.verify.problems import ProblemError, evaluate_targets, load_problem
+from benchfea.verify.problems import ProblemError, database_absent, evaluate_targets, load_problem
 
 HERE = Path(__file__).resolve().parent
 SOURCES = ("aisc-commentary", "ziemian", "aisc-de", "staad", "ansys")
@@ -91,6 +94,8 @@ def check(directory: Path, verbose: bool) -> tuple:
     except ProblemError as e:
         return "invalid", 0, 0, None, ["  " + x for x in e.errors]
     lines += ["  POLICY: " + f for f in policy_findings(spec)]
+    if spec.requires_shapes_database and database_absent():
+        return "not-run (shapes database absent)", len(spec.targets), 0, None, lines
     try:
         spec, results, rows = run(directory)
     except ModelInvalid as e:
@@ -126,6 +131,9 @@ def table(dirs) -> None:
     for d in dirs:
         spec = load_problem(d)
         where = spec.source["location"].split(" (http")[0]           # the URL is in problem.json
+        if spec.requires_shapes_database and database_absent():
+            raise SystemExit(f"--table: {d.parent.name}/{spec.id} requires the shapes database, which is absent; "
+                             "the index of a README is written from actual runs only")
         try:
             _, _, rows = run(d)
         except ModelInvalid:

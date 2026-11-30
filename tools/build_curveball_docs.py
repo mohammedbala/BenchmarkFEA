@@ -525,11 +525,16 @@ def build(cache: Path | None, progress=True, verify: bool = True, budget: float 
                        + ". Tier F is about the design checks a model uses, not about the curve ball: the BASE models "
                          "of these examples, verified with their design results in the same way, gave "
                        + ", ".join(f"{n} `{k}`" for k, n in sorted(bc.items()))
-                       + " (categories: " + ", ".join(sorted({str(b['category']) for b in base_rows})) + "). As long "
-                         "as a limit state used by a model lacks full tier-F coverage, neither the base nor the "
-                         "perturbed design results of that model are publishable as verified; the analysis results "
-                         "of the design-only examples (identical to those of the base model) are covered by the "
-                         "analysis run above.")
+                       + ((" (categories of those not verified: "
+                           + ", ".join(sorted({str(b['category']) for b in base_rows if b["category"]})) + ")")
+                          if any(b["category"] for b in base_rows) else "")
+                       + ". Where a limit state used by a model lacks full tier-F coverage, neither the base nor the "
+                         "perturbed design results of that model are publishable as verified (many models of the "
+                         "other families use one: see section 8 of BENCHMARK.md); the analysis results of the design-only "
+                         "examples (identical to those of the base model) are covered by the analysis run above. "
+                         "Part of the tier-F coverage rests on Design Examples tests that can be re-run only with the "
+                         "user-supplied AISC Shapes Database (VERIFICATION.md section 2); the runs on this page need "
+                         "no database.")
         out.append("")
     out.append("## 6. The curve balls\n")
     category = None

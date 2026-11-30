@@ -1,0 +1,93 @@
+{
+ "format": "benchfea-task",
+ "formatVersion": "1.0.0",
+ "id": "ta6b48bd8a5fc9e",
+ "taskType": "predict",
+ "mode": "tool-allowed",
+ "family": "multistorey_2d",
+ "difficulty": 3,
+ "split": "held-out",
+ "quantities": [
+  {
+   "kind": "displacement",
+   "combination": "ULS2",
+   "node": "A3",
+   "component": "uz",
+   "unit": "in",
+   "id": "q1",
+   "text": "translation uz of node A3 in combination ULS2 [in], global axes"
+  },
+  {
+   "kind": "displacement",
+   "combination": "ULS4",
+   "node": "B3",
+   "component": "ry",
+   "unit": "rad",
+   "id": "q2",
+   "text": "rotation ry of node B3 in combination ULS4 [rad], global axes"
+  },
+  {
+   "kind": "reaction",
+   "combination": "ULS2",
+   "node": "B0",
+   "component": "My",
+   "unit": "kip*in",
+   "id": "q3",
+   "text": "reaction moment My at node B0 in combination ULS2 [kip*in], global axes, acting on the structure"
+  },
+  {
+   "kind": "reaction",
+   "combination": "SLS2",
+   "node": "A0",
+   "component": "My",
+   "unit": "kip*in",
+   "id": "q4",
+   "text": "reaction moment My at node A0 in combination SLS2 [kip*in], global axes, acting on the structure"
+  },
+  {
+   "kind": "memberEndForce",
+   "combination": "ULS1",
+   "member": "CA2",
+   "end": "i",
+   "component": "Mz",
+   "unit": "kip*in",
+   "id": "q5",
+   "text": "end force Mz at end i of member CA2 in combination ULS1 [kip*in], member local axes, acting on the member (docs/CONVENTIONS.md)"
+  },
+  {
+   "kind": "memberMaxMoment",
+   "combination": "ULS4",
+   "member": "CA3",
+   "component": "Mz",
+   "unit": "kip*in",
+   "id": "q6",
+   "text": "largest absolute bending moment Mz along member CA3 in combination ULS4 [kip*in] (a non-negative number; local axes)"
+  },
+  {
+   "kind": "designRatio",
+   "designMember": "CA3",
+   "unit": "-",
+   "id": "q7",
+   "text": "governing design ratio (demand / capacity, AISC 360-22) of design member CA3 [-]"
+  }
+ ],
+ "answerFormat": {
+  "values": {
+   "q1": "number",
+   "q2": "number",
+   "q3": "number",
+   "q4": "number",
+   "q5": "number",
+   "q6": "number",
+   "q7": "number"
+  }
+ },
+ "statement": "TASK (predict): give the named results of the model in the file below, exactly as it is given.\nStructure: multistorey 2d. Mode tool-allowed: you may run the analysis tool (run_analysis) and read its results.\nSign conventions, axes and units are those of docs/CONVENTIONS.md; every number you give is in the units of the model file.\n\nQuantities:\n  q1: translation uz of node A3 in combination ULS2 [in], global axes\n  q2: rotation ry of node B3 in combination ULS4 [rad], global axes\n  q3: reaction moment My at node B0 in combination ULS2 [kip*in], global axes, acting on the structure\n  q4: reaction moment My at node A0 in combination SLS2 [kip*in], global axes, acting on the structure\n  q5: end force Mz at end i of member CA2 in combination ULS1 [kip*in], member local axes, acting on the member (docs/CONVENTIONS.md)\n  q6: largest absolute bending moment Mz along member CA3 in combination ULS4 [kip*in] (a non-negative number; local axes)\n  q7: governing design ratio (demand / capacity, AISC 360-22) of design member CA3 [-]\n\nSubmit your answer as JSON of this form:\n{\n \"values\": {\n  \"q1\": 0.0,\n  \"q2\": 0.0,\n  \"q3\": 0.0,\n  \"q4\": 0.0,\n  \"q5\": 0.0,\n  \"q6\": 0.0,\n  \"q7\": 0.0\n }\n}",
+ "verification": {
+  "status": "verified",
+  "scope": "analysis and design results of the given model",
+  "meaning": "'verified' means only: the reference solution passed every tier listed as applicable in this record, at the tolerances stated in it. It does not mean reviewed, approved or certified by anyone.",
+  "policy": "docs/VERIFICATION.md; the tiers passed and the tolerances are in the answers file and in the info returned when the episode ends"
+ },
+ "modelFile": "ta6b48bd8a5fc9e.model.json"
+}

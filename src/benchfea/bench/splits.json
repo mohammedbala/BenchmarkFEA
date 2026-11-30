@@ -254,6 +254,22 @@
  "servedCombinations": [
   [
    "braced_frame",
+   "design_bracing_points_changed"
+  ],
+  [
+   "braced_frame",
+   "design_k_changed"
+  ],
+  [
+   "braced_frame",
+   "design_lb_full_where_braced"
+  ],
+  [
+   "braced_frame",
+   "design_unbraced_length_changed"
+  ],
+  [
+   "braced_frame",
    "load_direction_changed"
   ],
   [
@@ -307,6 +323,18 @@
   [
    "braced_frame",
    "units_relabelled"
+  ],
+  [
+   "continuous_beam",
+   "design_bracing_points_changed"
+  ],
+  [
+   "continuous_beam",
+   "design_lb_full_where_braced"
+  ],
+  [
+   "continuous_beam",
+   "design_unbraced_length_changed"
   ],
   [
    "continuous_beam",
@@ -454,6 +482,22 @@
   ],
   [
    "multistorey_2d",
+   "design_bracing_points_changed"
+  ],
+  [
+   "multistorey_2d",
+   "design_k_changed"
+  ],
+  [
+   "multistorey_2d",
+   "design_lb_full_where_braced"
+  ],
+  [
+   "multistorey_2d",
+   "design_unbraced_length_changed"
+  ],
+  [
+   "multistorey_2d",
    "load_direction_changed"
   ],
   [
@@ -675,6 +719,22 @@
   [
    "pipe_rack",
    "units_relabelled"
+  ],
+  [
+   "portal_frame",
+   "design_bracing_points_changed"
+  ],
+  [
+   "portal_frame",
+   "design_k_changed"
+  ],
+  [
+   "portal_frame",
+   "design_lb_full_where_braced"
+  ],
+  [
+   "portal_frame",
+   "design_unbraced_length_changed"
   ],
   [
    "portal_frame",

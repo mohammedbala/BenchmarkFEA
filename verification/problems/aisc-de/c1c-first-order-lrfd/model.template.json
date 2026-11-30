@@ -1,0 +1,141 @@
+{
+ "name": "aisc-de/c1c-first-order-lrfd",
+ "formatVersion": "1.0.0",
+ "units": {
+  "force": "kip",
+  "length": "in"
+ },
+ "conventions": {
+  "verticalAxis": "Y"
+ },
+ "nodes": {
+  "B0": {
+   "x": 0.0,
+   "y": 0.0,
+   "z": 0.0
+  },
+  "B1": {
+   "x": 0.0,
+   "y": 240.0,
+   "z": 0.0
+  },
+  "C0": {
+   "x": 360.0,
+   "y": 0.0,
+   "z": 0.0
+  },
+  "C1": {
+   "x": 360.0,
+   "y": 240.0,
+   "z": 0.0
+  }
+ },
+ "supports": {
+  "B0": {
+   "dofs": {
+    "ux": "fixed",
+    "uy": "fixed",
+    "uz": "fixed",
+    "rx": "fixed",
+    "ry": "fixed"
+   }
+  },
+  "C0": {
+   "dofs": {
+    "ux": "fixed",
+    "uy": "fixed",
+    "uz": "fixed",
+    "rx": "fixed",
+    "ry": "fixed"
+   }
+  },
+  "B1": {
+   "dofs": {
+    "uz": "fixed",
+    "rx": "fixed",
+    "ry": "fixed"
+   }
+  },
+  "C1": {
+   "dofs": {
+    "uz": "fixed",
+    "rx": "fixed",
+    "ry": "fixed"
+   }
+  }
+ },
+ "materials": {
+  "M": {
+   "E": 29000.0,
+   "nu": 0.3,
+   "description": "1 x 29,000 ksi"
+  }
+ },
+ "sections": {
+  "col": {
+   "type": "standard",
+   "shape": "W12X65",
+   "description": "column shape named by the source; properties from the user's shapes database at run time (the source prints Ag = 19.1 in^2, Ix = 533 in^4)"
+  },
+  "beam": {
+   "type": "standard",
+   "shape": "W18X40",
+   "description": "beam shape named by the source; properties from the user's shapes database at run time (the source prints Ix = 612 in^4 and no area)"
+  }
+ },
+ "members": {
+  "colB": {
+   "i": "B0",
+   "j": "B1",
+   "section": "col",
+   "material": "M"
+  },
+  "colC": {
+   "i": "C0",
+   "j": "C1",
+   "section": "col",
+   "material": "M"
+  },
+  "beam": {
+   "i": "B1",
+   "j": "C1",
+   "section": "beam",
+   "material": "M"
+  }
+ },
+ "loadCases": {
+  "L": {
+   "loads": [
+    {
+     "type": "memberDistributed",
+     "member": "beam",
+     "direction": "Y",
+     "w1": -0.19999999999999998
+    },
+    {
+     "type": "nodal",
+     "node": "B1",
+     "Fy": -36.0,
+     "Fx": 1.21
+    },
+    {
+     "type": "nodal",
+     "node": "C1",
+     "Fy": -36.0
+    }
+   ]
+  }
+ },
+ "combinations": {
+  "C": {
+   "factors": {
+    "L": 1.0
+   },
+   "analysisType": "firstOrder"
+  }
+ },
+ "analysis": {
+  "shearDeformation": false,
+  "resultStations": 3
+ }
+}

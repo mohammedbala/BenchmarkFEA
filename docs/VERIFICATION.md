@@ -100,7 +100,9 @@ the report):
   `<id>-vendor-printed`, quarantined with a diagnosis — they are not dropped, and the split is visible in
   the report.
 * A printed number the model was calibrated on (the source gives no section properties) is marked
-  "reproduced by construction, not evidence" in its `precisionNote` and counted separately.
+  "reproduced by construction, not evidence" in its `precisionNote` and counted separately. (No problem of
+  the library is in this case at present: the AISC Commentary problems, which were, now name their shape
+  and take its properties from the shapes database; section 3.)
 
 ### Tier C — two independent solvers
 
@@ -279,18 +281,135 @@ not fully covered. "Used" follows the rule of the design module (a limit state w
 check whose utilisation exceeds 10⁻⁹. The capacity of a check that is not used is not covered by the tier
 and is not part of what "verified" covers.
 
-Consequence with the present test suite (see the table in the report): a design reference is not
-publishable when it uses, among others, torsional buckling (Eq. E4-1/E4-2: the Design Examples print only
-the elastic stress), r_ts computed from Eq. F2-7, web shear with C_v1 < 1 (Eq. G2-3), box sections
-(Table B4.1a Case 8, Table B4.1b Case 21), slender flanges in flexure (Eq. F3-2, F6-2…F6-4), the round
-HSS local-buckling equations (F8-2…F8-4) or the engine's torsion screening rule. The deflection limits
+**Design Examples end to end, with the member given by its shape name.** `tests/test_design_endtoend.py`
+runs the examples of Chapters D to H whose member is a W-shape, a rectangular or round HSS or a pipe (and
+two beams of Part III) through the whole engine: input file with `{"type": "standard", "shape": ...}` →
+model loader (the shape is read from the user's AISC Shapes Database v16.0) → the engine's solver under
+the loads the example states → `design.check`; the printed strengths and intermediate values are compared
+under the same single policy (1 %). The list of examples, used and not used, is in section 2.1
+below. Where an example prints a strength it took from a table
+of the AISC Manual (not opened), the number is used as a value printed by the Design Examples; where the
+example read the table at a rounded length, the engine is evaluated at that length.
+
+**What needs the user's shapes database.** Those tests can only run where the database is present; without
+it they are skipped with the reason. The registry therefore records, per (b) entry, `needsShapesDatabase`,
+and per item `bNeedsShapesDatabase` (true: the item has no strength-level (b) entry that can be re-run
+without the database). Today that is true for four items: Eq. F2-7, Section F3.1, Eq. F6-2 and Eq. G2-3.
+The tier reads the stored registry and needs no database; its record lists the items used that depend on
+such tests (`itemsWhoseDesignExamplesTestsNeedTheShapesDatabase`), and the summary names them.
+`tools/build_design_coverage.py --check` works in both situations: with the database it re-derives the
+whole registry; without it, it re-derives and compares everything that does not need the database and
+says that the stored entries that need it were **not recomputed**. Somebody without the database can
+therefore not confirm those entries; that is a limit of this evidence, stated here and in the registry.
+No value of the database is stored in the registry, the tests or their data file.
+
+**Eq. F2-7 (r_ts), settled explicitly.** A named shape carries the r_ts *listed* in the database, and the
+lateral-torsional buckling check then does not evaluate (and does not cite) Eq. F2-7. A reproduction of a
+Design Example with the listed r_ts therefore earns Eq. F2-7 nothing under the rule, and none is claimed.
+The credit comes from `test_f1_ltb_with_rts_computed_by_eq_f2_7_from_the_listed_iy_cw_sx`: Examples F.1-2B
+and F.1-3B with the same named shape, where the input file repeats the listed warping constant as an
+override, so that the engine no longer uses the listed r_ts and computes it from the listed I_y, C_w, S_x
+by Eq. F2-7. That check cites Eq. F2-7, and its r_ts (printed: 1.98 in.), L_r, F_cr and nominal and
+available strengths reproduce the printed values — a strength-level (b) entry as the rule is written.
+The run of Example F.1-2B with a fully parametric section (below) cites and credits Eq. F2-7 in the same way.
+Further evidence that is **not** credited (it is not a Design Example): the comparison of the listed r_ts
+with Eq. F2-7 on every I-shape row of the database ([SHAPES_DATABASE.md](SHAPES_DATABASE.md) section 6).
+
+**Named shapes and parametric sections: what the coverage does and does not say.** The generated benchmark
+models have no shape names. Their sections are parametric (`I`, `box`, `pipe`): the engine computes A, I,
+S, Z, the thin-wall J and C_w, r_ts (Eq. F2-7) and h_o = d − t_f from the dimensions, and the model *is*
+that section — its reference solution is the strength of the section as defined by those formulas, whose
+approximations every results document lists. Tier F covers the **equations of the Specification** that
+the checks evaluate with those properties; the Design Examples reproductions with listed properties show
+that these equations are implemented as the examples apply them. The **property formulas themselves** are
+not items of the registry and are covered by other evidence only:
+
+* `tests/test_sections.py`: closed forms, a polygon integration of the I-shape with fillets, a
+  finite-difference torsion solution of the rectangle;
+* the comparison of the formulas with the listed values over the database
+  ([SHAPES_DATABASE.md](SHAPES_DATABASE.md) section 6, a distribution without a pass criterion): for W
+  shapes A, I, Z within about 1 to 1.4 %, C_w within 2 %, the thin-wall J up to 19 % below the listed value
+  (fillets ignored); S and M shapes (sloped flanges) fit poorly;
+* one Design Example run with a parametric section of the listed dimensions
+  (`test_f1_ltb_with_a_parametric_i_section_of_the_listed_dimensions`, W18×50): Example F.1-2B (inelastic
+  LTB) is inside the 1 % policy; Example F.1-3B (elastic LTB) is inside it for r_ts, L_r, F_cr, M_n and
+  φM_n and **outside it for M_n/Ω (−1.05 %)**, recorded as an expected failure with the diagnosis (the
+  thin-wall J). The tolerance was not changed.
+
+So: a verified design reference of a generated model says that the listed limit states were evaluated
+with covered equations for the section as the model defines it. It does not say that this strength equals
+that of a rolled shape of the same outer dimensions; for limit states that depend on J the difference can
+exceed 1 %.
+
+**The engine's torsion screening rule.** A member with a torsional moment gets either `notChecked` (H3 is
+not implemented) or, below the engine's own threshold, an advisory record whose clause is
+`H3 (not implemented); engine screening rule`. Its items are `Sec. H3` and `engine rule: screening rule`;
+neither is in the registry and neither is credited: the rule is the engine's, not the Specification's, so
+there is nothing in AISC 360-22 to work by hand and nothing in the Design Examples to reproduce. What it
+would take: implement H3 (H3.1 and H3.2 for HSS, H3.3 for other shapes), a hand
+calculation of each equation, and reproductions of Examples H.5A, H.5B, H.5C (HSS) and H.6 (W-shape); or a
+decision of the project owner that an advisory record with a negligible value does not block (question
+Q67 in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)). Until then a model whose used checks include the
+screening record has no verified design reference.
+
+**Coverage now.** 65 of the 80 clause items of the registry are fully covered. Not covered: torsional
+buckling strength (Eq. E4-1, E4-2: the Design Examples print only the elastic stress), slender round
+walls in compression (Eq. E7-7), slender flanges of I-shapes in flexure (Eq. F3-2, F6-3, F6-4), box
+sections (Eq. F7-5, Table B4.1a Case 8, Table B4.1b Case 21), noncompact HSS webs in flexure (Eq. F7-6),
+round HSS local buckling in flexure (Eq. F8-2 to F8-4) and shear buckling with C_v2 < 1 (Eq. G2-10,
+G2-11): no Design Example in Chapters D to H prints a strength for them. The deflection limits
 (Sec. L1/L2) are covered.
+
+#### 2.1 The Design Examples of Chapters D to H: used and not used
+
+"End to end" = `tests/test_design_endtoend.py` (needs the database); "printed properties" = the older
+tests, which feed the section properties the example prints and need no database.
+
+| Example | Member | End to end | Remark |
+|---|---|---|---|
+| D.1, D.4, D.5 | W8×21, HSS6×4×3/8, HSS6.000×0.500 | used | A_n and U come from the connection and are inputs |
+| D.2, D.3, D.6 | angle, WT, double angle | not usable | shape outside the scope (the tension checks are reproduced with printed properties) |
+| D.7, D.8, D.9 | pin-connected plate, eyebar, plate | not usable | not a member check of the engine |
+| E.1A, E.1C | W14×132 | used | E.1A prints a Manual table value |
+| E.1B, E.1D | W14×90 | used | E.1B: Manual table entry at a rounded length (19 ft), evaluated at that length |
+| E.1E | W16×31 | used | three lengths |
+| E.2, E.3 | built-up I-shapes | not usable | no shape name (reproduced with printed properties) |
+| E.4A, E.4B | W14×82 | used | K from the alignment chart is an input; E.4A: Manual table entry at 9 ft |
+| E.5 to E.8, E.13 | double angles, WT | not usable | shape outside the scope |
+| E.9, E.10, E.11 | HSS12×10×3/8, HSS12×8×3/16, Pipe 10 Std. | used | |
+| E.12 | built-up I-shape with unequal flanges | not usable | singly symmetric, outside the scope |
+| E.14A, E.14B | single angle | not usable | shape outside the scope |
+| F.1-1A/B, F.1-2A/B, F.1-3A/B | W18×50 | used | the "A" examples print Manual table / chart values |
+| F.2-1A/B, F.2-2A/B | channel | not usable | shape outside the scope |
+| F.3A, F.3B | W21×48 | used | with the deflection of F.3A |
+| F.4 | W24×55 | used | Manual table value |
+| F.5 | W12×58, minor axis | used | |
+| F.6 | HSS3½×3½×1/8 | used | Manual table value; see the note on its classification in the data file |
+| F.7A, F.7B | HSS10×6×3/16 | used | |
+| F.8A | HSS8×8×3/16 | deflection used; **strength: expected failure** | the Manual table value (46.3 / 30.8 kip-ft) is 2 % above the engine, which uses the method of F.8B |
+| F.8B | HSS8×8×3/16 | used | |
+| F.9A, F.9B | Pipe 8 x-Strong | used | |
+| F.10 to F.13 | WT, single angles, bars | not usable | shape outside the scope |
+| F.14 | plate girder | not usable | no shape name; F4/F5 not implemented (C_b and shear reproduced with printed properties) |
+| G.1A, G.1B | W24×62 | used | end shears only: the span of the model is arbitrary |
+| G.2A/B, G.3, G.7 | channel, angle, singly symmetric shape | not usable | shape outside the scope |
+| G.4, G.5, G.6 | HSS6×4×3/8, HSS16.000×0.375, W21×48 | used | |
+| G.8A, G.8B | built-up girder | not usable | no shape name (reproduced with printed properties) |
+| H.1A | W14×99 | not used | uses the combined-strength parameters p, b_x, b_y of a table of Volume 2 (not opened); the same member is H.1B |
+| H.1B | W14×99 | used | P_c, M_cx, M_cy computed by the engine against the printed Manual table values, then Eq. H1-1a |
+| H.2 | W14×99 | not usable | Section H2 (stress interaction) is not implemented |
+| H.3 | W14×82 | used | C_b including the optional H1.2 increase is an input |
+| H.4 | W10×33 | used | the engine's second-order analysis against the printed B_1 M |
+| H.5A, H.5B, H.6 | torsion | not usable | Section H3 is not implemented |
+| H.5C | HSS6×4×1/4 | used in part | shear and flexural strengths only; the torsion interaction is not reproduced |
+| Part III (III-13/14, III-96/97) | W16×26, W24×55 | used | shear by Section G2.1(b); outside Chapters D to H, added because no example there prints such a strength |
 
 ## 3. Problem library
 
 ```
 verification/problems/<source-slug>/<problem-id>/
-    model.json     a normal benchfea input file
+    model.json     a normal benchfea input file that needs nothing but this repository
+                   (or, instead, model.template.json: see "Problems that name a standard shape" below)
     problem.json   {"id", "title", "tier": "A" | "B",
                     "source": {"work", "edition", "location", "pages", "notes"},
                     "basis": "published" | "derived-here" | "recomputed-from-published-statement",
@@ -300,8 +419,22 @@ verification/problems/<source-slug>/<problem-id>/
                                  "tolerance": {"rel": x} | {"abs": y},
                                  "precisionNote": text, "sign": text}],
                     "status": "active" | "quarantined", "quarantine": {"diagnosis": text},
-                    "limitsNote": text}
+                    "limitsNote": text,
+                    "requires": ["shapes-database"]   only with model.template.json}
 ```
+
+**Problems that name a standard shape.** Some published problems name an AISC shape and print no section
+property. The numbers of a shape are in the AISC Shapes Database, which is not part of this repository and whose
+values are not copied into it ([SHAPES_DATABASE.md](SHAPES_DATABASE.md)). Such a problem holds
+`model.template.json` instead of `model.json`: an ordinary input file in which the section is only the name of
+the shape (`"type": "standard"`). The engine completes the model from the user's own copy of the database when
+the problem is run. A `model.json` that names a shape is refused by the loader, so that every committed
+`model.json` works without the database.
+
+Without the database such a problem has the outcome **not-run**: nothing is computed, it is counted neither as
+passed nor as failed, `benchfea verify` prints `NOT RUN` with the reason and the number of such problems, and the
+exit code is not affected. A database that is present but lacks the shape, or cannot be read, is a failure, not
+a skip. The committed [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md) is generated with the database present.
 
 A target is a path into the **results document** (the one `benchfea run` writes; keys separated by `/`,
 list items by index; `"document": "design"` selects the design document) or a named extractor:
@@ -432,7 +565,18 @@ measured two orders of magnitude slower in this project's environment.
   buckling load has a bound above 5·10⁻³ for OpenSees and is then not cross-checked.
 * Tier F credits an item when a check citing it reproduced a printed value; it does not prove that every
   item of that check was exercised by the example (a classification case used on the way to a reproduced
-  strength is credited). The hand-calculation side (a) is identified by the naming convention
+  strength is credited). In the end-to-end tests the engine produces every limit state of the member, and
+  a compared value that is also an intermediate value of another check of that member (a width-to-thickness
+  ratio, for instance) gives that check's items a `detail` entry; `detail` never counts as covered.
+* Two items are credited by a printed value that the neighbouring limit state would also meet within the
+  1 % policy: Section F3.1 (LTB of the W14×99 of Example H.1B, 642 / 427 kip-ft printed; flange local
+  buckling alone would give about 0.6 % more) and Eq. F6-2 (311 / 207 kip-ft printed; minor-axis yielding
+  alone would give about 0.7 % more). The tests additionally require agreement to the three printed figures, which
+  only the credited limit state gives; the printed values are Manual table values (Manual not opened). The
+  flange of that shape is only just noncompact, so the entry of Eq. F6-2 would not detect an error in the
+  slope term of the equation; the hand calculation does (OPEN_QUESTIONS.md, Q123).
+* Four items (Eq. F2-7, Section F3.1, Eq. F6-2, Eq. G2-3) rest on tests that can be re-run only with the
+  user-supplied shapes database; without it their registry entries cannot be recomputed. The hand-calculation side (a) is identified by the naming convention
   `test_hand_*` and by the test code reading the strength or utilisation of the check: that the value
   read is then compared with a number worked by hand is the convention of those tests, not something the
   registry can prove.

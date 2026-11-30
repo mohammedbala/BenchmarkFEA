@@ -11,6 +11,7 @@ from benchfea.bench import scoring as S
 from benchfea.bench import tasks as T
 from benchfea.bench.families import FAMILIES
 from benchfea.cli import main
+from benchfea.verify import tier_f
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
@@ -68,7 +69,7 @@ def test_plan_is_deterministic_and_covers_every_level():
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
     root = tmp_path_factory.mktemp("dataset")
-    cells = [CELLS[k] for k in ("change", "mechanism", "design_only", "held_out_seed")]
+    cells = [CELLS[k] for k in ("change", "mechanism", "design_only", "held_out_seed", "design_only_not_covered")]
     manifest = dataset.build(root, cells, cache_dir=CACHE)
     return root, cells, manifest
 
@@ -76,12 +77,17 @@ def built(tmp_path_factory):
 def test_build_writes_only_verified_tasks_and_logs_the_rest(built):
     root, cells, m = built
     assert m["format"] == "benchfea-dataset" and "It does not mean reviewed" in m["meaning"]
+    assert m == dataset.load_manifest(root, full=True)
     c = m["counts"]
-    assert c["cells"] == 4 and c["cellsVerified"] == 3
-    # the two change cells: predict, diagnose, repair; the mechanism cell: diagnose, repair; design-only: nothing
-    assert c["tasks"] == 8 == len(m["tasks"]) and c["byTaskType"] == {"diagnose": 3, "predict": 2, "repair": 3}
-    assert c["bySplit"] == {"held-out": 3, "train": 5} and "design" not in c["byTaskType"]
-    assert sum(c["byMode"].values()) == 8 and set(c["byMode"]) <= set(T.MODES)
+    assert c["cells"] == 5 and c["cellsVerified"] == 4
+    # the two change cells: predict, diagnose, repair, design (their design results pass tier F); the
+    # mechanism cell: diagnose, repair; the design-only cell: predict, diagnose, design (its design ratio
+    # moved by less than a repair could be told from no repair); the cell tier F does not cover: nothing
+    assert c["tasks"] == 13 == len(m["tasks"])
+    assert c["byTaskType"] == {"design": 3, "diagnose": 4, "predict": 3, "repair": 3}
+    assert c["bySplit"] == {"held-out": 4, "train": 9}
+    assert c["byEffectClass"] == {"changes-analysis": 8, "creates-mechanism": 2, "design-only": 3}
+    assert sum(c["byMode"].values()) == 13 and set(c["byMode"]) <= set(T.MODES)
     for t in m["tasks"]:
         task_file = root / "tasks" / t["file"]
         sub = dataset.SPLIT_DIRS[t["split"]]
@@ -93,29 +99,61 @@ def test_build_writes_only_verified_tasks_and_logs_the_rest(built):
         answers = dataset.load_answers(task_file)
         assert (root / "answers" / sub / f"{t['id']}.answers.json").exists()
         assert answers["id"] == task["id"] == t["id"] and answers["verification"]["status"] == "verified"
-        assert answers["changeRecord"]["curveBall"] and task["mode"] == dataset.mode_for(answers["key"], t["taskType"])
+        assert answers["changeRecord"]["curveBall"] == t["curveBall"]
+        assert task["mode"] == dataset.mode_for(answers["key"], t["taskType"])
         assert splits.split_of(answers["key"]["family"], answers["key"]["curveBall"], answers["key"]["seed"]) == t["split"]
         assert S.score_answer(task, answers, S.reference_answer(task, answers))["score"] == 1.0
     assert [p.name for p in dataset.iter_tasks(root, "held-out")] == sorted(
         t["file"].split("/")[1] for t in m["tasks"] if t["split"] == "held-out")
-    # nothing of the answers under tasks/
-    for f in (root / "tasks").rglob("*.json"):
-        assert "changeRecord" not in f.read_text() or f.name == "manifest.json"
-    assert "changeRecord" not in (root / "tasks" / "manifest.json").read_text()
-    # the quarantine log: the design-only cell (every attempt), and the task types not served on the others
+    # the quarantine log: the cell tier F does not cover (every attempt), and the task types not served on the others
     log = m["quarantineLog"]
     attempts = [e for e in log if e["what"] == "attempt"]
-    assert len(attempts) == T.MAX_ATTEMPTS and {e["curveBall"] for e in attempts} == {CELLS["design_only"][1]}
+    assert len(attempts) == T.MAX_ATTEMPTS
+    assert {e["curveBall"] for e in attempts} == {CELLS["design_only_not_covered"][1]}
     assert all(e["outcome"] == "cell not served" and e["reason"] for e in attempts)
-    assert any(e["category"] == "not-covered" for e in attempts)
+    assert all(e["category"] == "not-covered" for e in attempts)
     not_served = {(e["curveBall"], e["taskType"]) for e in log if e["what"] == "task type"}
-    assert not_served == {("support_fixed_to_pinned", "design"), ("support_removed", "predict"), ("support_removed", "design")}
-    pair = m["cellsByFamilyAndCurveBall"]["continuous_beam|design_bracing_points_changed"]
-    assert pair["verified"] == 0 and pair["cells"] == 1 and sum(pair["reasons"].values()) == 1
-    assert m["cellsByFamily"]["continuous_beam"] == {"cells": 4, "verified": 3, "tasks": 8,
-                                                     "notVerified": pair["reasons"]}
+    assert not_served == {("support_removed", "predict"), ("support_removed", "design"),
+                          ("design_bracing_points_changed", "repair")}
+    pair = m["cellsByFamilyAndCurveBall"]["stair_frame|design_k_changed"]
+    assert pair == {"cells": 1, "verified": 0, "tasks": 0, "reasons": {"verify:not-covered": 1}}
+    assert m["cellsByFamily"]["stair_frame"] == {"cells": 1, "verified": 0, "tasks": 0, "notVerified": pair["reasons"]}
+    assert m["cellsByFamily"]["continuous_beam"] == {"cells": 4, "verified": 4, "tasks": 13, "notVerified": {}}
     assert m["cellsByCurveBall"]["support_removed"]["verified"] == 1
     assert m["cellsByCurveBall"]["support_fixed_to_pinned"]["verified"] == 2
+    assert m["versions"]["designCoverage"] == tier_f.coverage_digest()
+
+
+hidden_side_found_under_tasks = dataset.hidden_side_under_tasks
+
+
+def test_nothing_of_the_hidden_side_under_tasks(built, tmp_path):
+    """tasks/ can be handed to an agent as it is: the public manifest names no curve ball, and no file of
+    a task holds the curve-ball name or a piece of the change record of that task."""
+    root, cells, m = built
+    assert hidden_side_found_under_tasks(root) == []
+    public = dataset.load_manifest(root)
+    assert public == dataset.public_manifest(m) and public["part"] == "public"
+    assert public["counts"]["tasks"] == 13 and "It does not mean reviewed" in public["meaning"]
+    assert set(public["tasks"][0]) == {"id", "split", "taskType", "mode", "family", "difficulty", "analysisOrder", "file"}
+    for f in (root / "tasks").rglob("*.json"):
+        assert "changeRecord" not in f.read_text()
+    # the check finds what it is for: the full manifest in the place of the public one, a curve-ball name
+    # in a task file, a stray file
+    import shutil
+    bad = tmp_path / "bad"
+    shutil.copytree(root, bad)
+    (bad / dataset.PUBLIC_MANIFEST).write_text((bad / dataset.FULL_MANIFEST).read_text())
+    found = hidden_side_found_under_tasks(bad)
+    assert any("key 'curveBall'" in x for x in found) and any("names the curve ball support_removed" in x for x in found)
+    assert any("not sorted" in x for x in found)
+    shutil.copy(root / dataset.PUBLIC_MANIFEST, bad / dataset.PUBLIC_MANIFEST)
+    t = m["tasks"][0]
+    task_file = bad / "tasks" / t["file"]
+    task_file.write_text(task_file.read_text() + json.dumps({"hint": t["curveBall"]}))
+    (bad / "tasks" / "train" / "notes.txt").write_text("x")
+    found = hidden_side_found_under_tasks(bad)
+    assert len(found) == 2 and "curve ball name" in found[0] and "unexpected file" in found[1]
 
 
 def test_build_is_deterministic_resumable_and_parallel(built, tmp_path):
@@ -132,7 +170,7 @@ def test_build_is_deterministic_resumable_and_parallel(built, tmp_path):
     stray = tmp_path / "tasks" / "train" / "t00000000000000.task.json"
     stray.write_text("{}")
     dataset.build(tmp_path, cells[:1], cache_dir=CACHE, clean=True)
-    assert not stray.exists() and len(list((tmp_path / "tasks" / "train").glob("*.task.json"))) == 3
+    assert not stray.exists() and len(list((tmp_path / "tasks" / "train").glob("*.task.json"))) == 4
     assert not list((tmp_path / "tasks" / "heldout").glob("*.json"))
 
 
@@ -206,8 +244,9 @@ def test_cli_score(built, tmp_path, capsys):
 def test_cli_bench_make_dataset_and_run_agent(tmp_path, capsys):
     assert main(["bench", "make-dataset", "--out", str(tmp_path), "--seeds", "0", "--families", "continuous_beam",
                  "--curve-balls", "support_removed", "--cache", CACHE, "--quiet"]) == 0
-    assert "3 verified task(s) from 1 of 1 cell(s)" in capsys.readouterr().out
-    assert json.loads((tmp_path / "tasks" / "manifest.json").read_text())["counts"]["tasks"] == 3
+    assert "4 verified task(s) from 1 of 1 cell(s)" in capsys.readouterr().out
+    assert dataset.load_manifest(tmp_path)["counts"]["tasks"] == 4
+    assert dataset.load_manifest(tmp_path, full=True)["cells"][0]["curveBall"] == "support_removed"
     assert main(["bench", "make-dataset", "--families", "castle"]) == 2
     assert main(["bench"]) == 2
     pytest.importorskip("gymnasium")
@@ -231,7 +270,7 @@ def test_cli_bench_make_dataset_and_run_agent(tmp_path, capsys):
 # ------------------------------------------------------------------------------- committed dataset
 @pytest.fixture(scope="module")
 def committed():
-    manifest = DATA / "tasks" / "manifest.json"
+    manifest = DATA / dataset.FULL_MANIFEST
     assert manifest.exists(), "the dataset under data/ is missing: benchfea bench make-dataset"
     return json.loads(manifest.read_text())
 
@@ -279,19 +318,59 @@ def test_committed_dataset_matches_its_manifest(committed):
     assert (served & held) and not (train_pairs & held)
 
 
-def test_committed_tasks_are_solved_by_their_reference_answers(committed):
-    """Every predict and diagnose task of the committed dataset scores 1.0 with the answer built from its
-    hidden reference; a sample of the repair tasks is re-solved through the verification pipeline."""
-    repairs = 0
+def test_committed_tasks_folder_holds_nothing_of_the_hidden_side(committed):
+    """data/tasks can be handed to an agent as it is: no file under it holds the curve-ball name of its
+    own task or a piece of its change record, and the public manifest names no curve ball at all."""
+    assert hidden_side_found_under_tasks(DATA) == []
+    public = dataset.load_manifest(DATA)
+    assert public == dataset.public_manifest(committed)
+
+
+def test_committed_dataset_does_not_need_the_shapes_database(committed):
+    """Every model of the dataset (and every catalogue section of a design task) is parametric: no
+    section is given by a standard shape name, so nothing here needs the user-supplied shapes database."""
     for t in committed["tasks"]:
         f = DATA / "tasks" / t["file"]
-        if t["taskType"] == "repair":
-            if repairs >= 2 or t["family"] != "continuous_beam":
+        text = f.read_text() + f.with_name(f"{t['id']}.model.json").read_text()
+        assert '"standard"' not in text and '"shape"' not in text, t["id"]
+    assert committed["versions"]["designCoverage"] == tier_f.coverage_digest(), (
+        "the tier F registry covers another set of clause items than when the dataset was built: rebuild the dataset")
+
+
+def test_committed_dataset_has_tasks_on_verified_design_results(committed):
+    """Design tasks, design-ratio quantities and design-only curve balls are served, each on design
+    results that passed tier F (the record is in the answers file)."""
+    c = committed["counts"]
+    assert c["byTaskType"].get("design", 0) > 0 and c["byEffectClass"].get("design-only", 0) > 0
+    seen = set()
+    for t in committed["tasks"]:
+        if t["taskType"] == "design" and "design" not in seen:
+            a = dataset.load_answers(DATA / "tasks" / t["file"])
+            assert a["designVerification"]["status"] == "verified" and "F" in a["designVerification"]["tiersPassed"]
+            assert a["referenceDesignVerification"]["status"] == "verified"
+            assert "F" in a["referenceDesignVerification"]["tiersPassed"]
+            seen.add("design")
+        if t["effectClass"] == "design-only" and "design-only" not in seen:
+            a = dataset.load_answers(DATA / "tasks" / t["file"])
+            assert a["designVerification"]["status"] == "verified" and "F" in a["designVerification"]["tiersPassed"]
+            seen.add("design-only")
+    assert seen == {"design", "design-only"}
+
+
+def test_committed_tasks_are_solved_by_their_reference_answers(committed):
+    """Every predict and diagnose task of the committed dataset scores 1.0 with the answer built from its
+    hidden reference; a sample of the repair and of the design tasks is re-solved through the verification
+    pipeline (all of them: tools/check_dataset_scores.py, whose stored summary another test reads)."""
+    resolved = {"repair": 0, "design": 0}
+    for t in committed["tasks"]:
+        f = DATA / "tasks" / t["file"]
+        if t["taskType"] in resolved:
+            if resolved[t["taskType"]] >= 2 or t["family"] != "continuous_beam" or t["difficulty"] > 2:
                 continue
-            repairs += 1
+            resolved[t["taskType"]] += 1
         task, answers = dataset.load_task(f), dataset.load_answers(f)
         assert S.score_answer(task, answers, S.reference_answer(task, answers))["score"] == 1.0, t["id"]
-    assert repairs == 2
+    assert resolved == {"repair": 2, "design": 2}
 
 
 def test_committed_task_is_reproduced_from_its_key(committed):

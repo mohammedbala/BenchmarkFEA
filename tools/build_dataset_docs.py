@@ -4,7 +4,7 @@
     python3 tools/build_dataset_docs.py            # rewrite
     python3 tools/build_dataset_docs.py --check    # exit 1 if a file would change
 
-Sources: ``data/tasks/manifest.json`` (counts, cells, quarantine log, versions), the task files it
+Sources: ``data/answers/manifest.json`` (the full manifest: counts, cells, quarantine log, versions), the task files it
 lists (only to count the tasks that use design results), ``data/CHECKS.json`` (the summaries stored by
 ``tools/check_dataset_scores.py`` and ``tools/audit_dataset.py``; quoted only when they carry the
 SHA-256 of the manifest on disk) and ``benchfea.verify.POLICY`` (the tolerances).
@@ -78,7 +78,7 @@ def failing_tier(reason: str) -> str:
 
 
 def load():
-    manifest_path = DATA / "tasks" / "manifest.json"
+    manifest_path = DATA / "answers" / "manifest.json"
     raw = manifest_path.read_bytes()
     m = json.loads(raw)
     checks_path = DATA / "CHECKS.json"
@@ -88,18 +88,42 @@ def load():
     return m, checks
 
 
+DB_NOTE = re.compile(r"can be re-run only with the user-supplied AISC Shapes Database \(([^)]*)\)")
+
+
 def design_use(m) -> dict:
-    """Tasks that use design results, counted from the task files."""
+    """Tasks that use design results, counted from the task and answers files.
+
+    ``design`` / ``predict`` / ``repair``: design tasks, predict / repair tasks with a design-ratio
+    quantity; ``repairCriterion``: repair tasks with the design criterion; ``any``: tasks whose reference
+    or scoring uses design results at all (the above, and every task of a design-only cell);
+    ``database``: of those, the tasks for which tier F names a clause item whose Design Examples tests can
+    be re-run only with the shapes database; ``databaseItems``: those items."""
     out = collections.Counter()
+    items = set()
     for t in m["tasks"]:
+        task = json.loads((DATA / "tasks" / t["file"]).read_text(encoding="utf-8"))
+        answers = json.loads((DATA / "answers" / t["file"].replace(".task.json", ".answers.json"))
+                             .read_text(encoding="utf-8"))
+        ratio = any(q.get("kind") == "designRatio" for q in task.get("quantities", []))
+        criterion = t["taskType"] == "repair" and bool(answers["reference"].get("designCriterion"))
         if t["taskType"] == "design":
             out["design"] += 1
-            continue
-        if t["taskType"] not in ("predict", "repair"):
-            continue
-        task = json.loads((DATA / "tasks" / t["file"]).read_text(encoding="utf-8"))
-        if any(q.get("kind") == "designRatio" for q in task.get("quantities", [])):
+        elif ratio:
             out[t["taskType"]] += 1
+        out["repairCriterion"] += criterion
+        if not (t["taskType"] == "design" or ratio or criterion or t["effectClass"] == "design-only"):
+            continue
+        out["any"] += 1
+        found = set()
+        for key in ("designVerification", "baseDesignVerification", "referenceDesignVerification"):
+            f = ((answers.get(key) or {}).get("tiers") or {}).get("F") or {}
+            for group in DB_NOTE.findall(f.get("summary") or ""):
+                found |= {x.strip() for x in group.split(", ") if x.strip()}
+        out["database"] += bool(found)
+        items |= found
+    out = dict(out)
+    out["databaseItems"] = sorted(items)
     return out
 
 
@@ -133,7 +157,7 @@ def blocks(m, checks) -> dict:
         "Versions of this build: " + ", ".join(f"{k} {x}" for k, x in v.items()) + ".", "",
         f"Cells planned: {len(families)} families × {len(curve_balls)} curve balls × {len(seeds)} seeds "
         f"({seeds_text(seeds)}) = {c['cells']}; with a verified instance: {c['cellsVerified']}. "
-        f"Entries in the quarantine log of the manifest: {len(m['quarantineLog'])}."])
+        f"Entries in the quarantine log of the full manifest: {len(m['quarantineLog'])}."])
 
     # ------------------------------------------------------------------ composition
     def count(key):
@@ -230,9 +254,23 @@ def blocks(m, checks) -> dict:
     design_cb = [k for k in curve_balls if k.startswith("design_")]
     design_tasks = sum(m["cellsByCurveBall"][k]["tasks"] for k in design_cb)
     L += [f"**Design results.** Design tasks: {du.get('design', 0)}. Predict tasks that ask for a design ratio: "
-          f"{du.get('predict', 0)}. Repair tasks with a design-ratio quantity: {du.get('repair', 0)}. Tasks of the "
-          f"{len(design_cb)} design-only curve balls (`design_*`): {design_tasks}. Task types not served on verified "
-          f"cells because design results did not verify are counted in the quarantine summary.", ""]
+          f"{du.get('predict', 0)}. Repair tasks with a design-ratio quantity: {du.get('repair', 0)}; repair tasks "
+          f"with the design criterion (every design check of the repaired model passes): "
+          f"{du.get('repairCriterion', 0)}. Tasks of the {len(design_cb)} design-only curve balls (`design_*`): "
+          f"{design_tasks}. Task types not served on verified cells because design results did not verify are "
+          f"counted in the quarantine summary.", "",
+          table(["design-only curve ball", "cells", "verified", "tasks"] + list(TASK_TYPES),
+                [[f"`{k}`", m["cellsByCurveBall"][k]["cells"], m["cellsByCurveBall"][k]["verified"],
+                  m["cellsByCurveBall"][k]["tasks"]]
+                 + [sum(1 for t in m["tasks"] if t["curveBall"] == k and t["taskType"] == tt) for tt in TASK_TYPES]
+                 for k in design_cb]), "",
+          f"Tasks whose reference or scoring uses design results at all: {du.get('any', 0)}. For "
+          f"{du.get('database', 0)} of them tier F names at least one clause item whose Design Examples tests "
+          f"build the member from its standard shape name and can therefore be re-run only with the AISC Shapes "
+          f"Database v16.0 that each user supplies"
+          + (" (" + ", ".join(du["databaseItems"]) + ")" if du["databaseItems"] else "")
+          + ". The models of the dataset themselves have parametric sections: no task, model or answers file needs "
+          "the database, and neither does scoring.", ""]
     so = c["byAnalysisOrder"].get("second-order", 0)
     L += [f"**Second order.** {so} of {c['tasks']} tasks are on a model with a second-order combination "
           f"({100.0 * so / max(c['tasks'], 1):.1f} %).", ""]
@@ -322,7 +360,9 @@ def blocks(m, checks) -> dict:
               f"{mech['countConfirmedByTheTableau']} agree. Right and wrong answers through the scorer: "
               f"{a['scoring']['predictAndDiagnoseTasks']} predict and diagnose tasks. First observation of "
               f"{a['leaks']['tasksProbed']} tasks probed for parts of the change record: {a['leaks']['found']} "
-              f"found. Findings: {len(a['findings'])}."]
+              f"found. The {a['tasksFolder']['files']} files under `data/tasks/` searched for the curve-ball name "
+              f"and pieces of the change record of their own task, and the public manifest for any curve-ball "
+              f"name: {a['tasksFolder']['found']} found. Findings: {len(a['findings'])}."]
     else:
         L += ["* `tools/audit_dataset.py`: **not run on this build**."]
     L += ["", "These are computations by this project's code. Nobody has reviewed, approved or certified a task, "

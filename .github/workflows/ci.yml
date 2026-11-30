@@ -42,7 +42,8 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
           cache-dependency-path: pyproject.toml
-      # "shapes" (openpyxl) only so that the one test of the .xlsx reader is not skipped.
+      # "shapes" (openpyxl) only so that the test that compares the .xlsx reader with it is not skipped.
+      # The AISC Shapes Database is never present here: the tests that need it are skipped.
       - name: Install
         run: python -m pip install -e ".[dev,env,crosscheck,shapes]"
       - name: Full test suite
@@ -111,6 +112,10 @@ jobs:
         run: python tools/build_examples.py --check
       - name: Held-out combinations of the split
         run: python tools/apply_split_rule.py --check
+      # Without the shapes database (never present here) this compares the generated block of
+      # docs/SHAPES_DATABASE.md with the stored summary; it does not recompute the summary.
+      - name: Shapes database summary
+        run: python tools/build_shapes_evidence.py --check
       - name: Links of the documents
         run: python tools/check_links.py
 

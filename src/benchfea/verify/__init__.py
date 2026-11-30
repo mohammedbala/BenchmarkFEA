@@ -17,10 +17,10 @@ from .problems import (EXTRACTORS, ProblemError, ProblemSpec, find_problems, lib
 from .record import (MEANING, QUARANTINED, REFUSED, TIERS, VERIFIED, LibraryReport, ProblemRecord, TargetResult,
                      TierResult, VerificationRecord)
 from .tier_c import ForeignCache
-from .tier_f import clause_items, coverage_registry, item_coverage
+from .tier_f import clause_items, coverage_digest, coverage_registry, item_coverage
 
 __all__ = ["verify_model", "verify_problem", "verify_library", "VerificationRecord", "TierResult", "ProblemRecord",
            "TargetResult", "LibraryReport", "VERIFIED", "QUARANTINED", "REFUSED", "TIERS", "MEANING", "POLICY",
            "printed_precision_tolerance", "ForeignCache", "load_problem", "find_problems", "library_root",
            "ProblemSpec", "ProblemError", "EXTRACTORS", "software_versions", "coverage_registry", "item_coverage",
-           "clause_items"]
+           "clause_items", "coverage_digest"]

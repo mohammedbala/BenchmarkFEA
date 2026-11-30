@@ -109,7 +109,9 @@ with an answer that depends neither on the engine nor on a foreign solver — th
 lines, the tableau solver of `tests/independent` for frames (run at two refinements of its own where the
 axial force varies) — the estimated error of each foreign solver must not be below its true error.
 Measured, `python3 tests/crosscheck_acceptance.py` (estimates and true errors relative to the model-wide
-scales of section 1.4; "order" = observed order of the three levels):
+scales of section 1.4; "order" = observed order of the three levels; the `aisc-commentary` rows use the
+geometry and loads of the library problems with a moment of inertia calibrated on the Commentary's own
+first-order deflection, so that this acceptance runs without the shapes database the library problems need):
 
 | model | reference | OpenSees estimate | true error | est/true | order | PyNite estimate | true error | est/true | order |
 |---|---|---|---|---|---|---|---|---|---|

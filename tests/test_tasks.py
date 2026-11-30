@@ -73,20 +73,50 @@ def test_mechanism_case_reference_is_the_verified_diagnosis():
         T.make_task(c, "predict", "tool-allowed")
 
 
-def test_design_only_case_is_quarantined_not_served():
-    """The reference of a design-only curve ball is the design results; with the present tier-F coverage
-    they are not verified, so every attempt of the chain is skipped and the skip is logged."""
-    c = case("design_only")
+def test_design_only_case_is_quarantined_when_tier_f_does_not_cover_it():
+    """The reference of a design-only curve ball is the design results.  On a model that uses limit
+    states without tier-F coverage they are not verified, so every attempt of the chain is skipped and
+    the skip is logged."""
+    name = "design_only_not_covered"
+    c = case(name)
     assert c["status"] == "unavailable" and "perturbed" not in c
     assert len(c["skips"]) == T.MAX_ATTEMPTS
     assert [s["attempt"] for s in c["skips"]] == list(range(T.MAX_ATTEMPTS))
-    assert [s["generatorSeed"] for s in c["skips"]] == [T.derived_seed(*CELLS["design_only"], k)
+    assert [s["generatorSeed"] for s in c["skips"]] == [T.derived_seed(*CELLS[name], k)
                                                          for k in range(T.MAX_ATTEMPTS)]
     covered = [s for s in c["skips"] if s["stage"] == "verify"]
     assert covered and all(s["category"] in ("not-covered", "disagreement", "not-representable") for s in covered)
     assert any(s["category"] == "not-covered" and "tier F" in s["reason"] for s in covered)
     with pytest.raises(T.TaskUnavailable):
         T.make_task(c, "diagnose", "tool-allowed")
+
+
+def test_design_only_case_is_served_on_its_verified_design_results():
+    """Where tier F is passed, the design results are the reference of a design-only case: the predict
+    task asks for a design ratio only, and a repair is served only if the curve ball moved a governing
+    ratio beyond the zero-credit error."""
+    c = case("design_only")
+    assert c["status"] == "verified" and c["effectClass"] == "design-only"
+    assert c["designVerification"]["status"] == "verified" and "F" in c["designVerification"]["tiersPassed"]
+    assert c["base"]["designVerification"]["status"] == "verified"
+    # the analysis did not change at all, the design did
+    assert c["verification"]["reference"]["combinations"] == c["base"]["verification"]["reference"]["combinations"]
+    public, answers = task("design_only", "predict")
+    assert [q["kind"] for q in public["quantities"]] == ["designRatio"]
+    q = public["quantities"][0]
+    value = answers["reference"]["values"][q["id"]]["value"]
+    given = c["designVerification"]["designReference"]["members"][q["designMember"]]["governing"]["ratio"]
+    base = c["base"]["designVerification"]["designReference"]["members"][q["designMember"]]["governing"]["ratio"]
+    assert value == given and abs(given - base) >= 0.05 * max(abs(given), abs(base))
+    assert "design results" in public["verification"]["scope"]
+    assert task("design_only", "diagnose")[1]["reference"]["category"] == c["record"]["category"]
+    move = abs(given - base) / max(abs(given), abs(base))
+    if move >= 1.5 * T.REPAIR_TOLERANCE["zero"]:
+        rp, ra = task("design_only", "repair")
+        assert [x["kind"] for x in rp["quantities"]] == ["designRatio"] and ra["reference"]["designCriterion"] is True
+    else:
+        with pytest.raises(T.TaskUnavailable, match="design data only"):
+            T.make_task(c, "repair", "tool-allowed")
 
 
 def test_unknown_names_are_errors():
@@ -132,21 +162,32 @@ def test_public_task_holds_nothing_of_the_hidden_part(name, task_type):
 def test_predict_quantities_are_those_of_the_given_model():
     public, answers = task("change", "predict")
     ref = answers["reference"]["values"]
-    assert 3 <= len(public["quantities"]) <= 6 and [q["id"] for q in public["quantities"]] == list(ref)
+    assert [q["id"] for q in public["quantities"]] == list(ref)
+    # analysis quantities, then one design ratio: the design results of this model are verified (tier F)
+    analysis = [q for q in public["quantities"] if q["kind"] != "designRatio"]
+    assert 3 <= len(analysis) <= 6 and public["quantities"] == analysis + public["quantities"][-1:]
+    dq = public["quantities"][-1]
+    assert dq["kind"] == "designRatio" and "design results" in public["verification"]["scope"]
+    design = case("change")["designVerification"]["designReference"]
+    assert ref[dq["id"]]["value"] == design["members"][dq["designMember"]]["governing"]["ratio"] > 0
     model = build_model(copy.deepcopy(public["model"]))
     results = analyze(model).to_document(model)
     base = case("change")["base"]["verification"]["reference"]
     moved = 0
-    for q in public["quantities"]:
+    for q in analysis:
         assert "value" not in q and "floor" not in q and q["id"] in public["statement"]
         value = T.extract(q, results)
         assert value == pytest.approx(ref[q["id"]]["value"], rel=1e-12)
         assert ref[q["id"]]["floor"] > 0 and abs(value) >= 50 * ref[q["id"]]["floor"] * 0.999   # significant: >= 5 % of scale
         moved += abs(value - T.extract(q, base)) >= 0.05 * max(abs(value), abs(T.extract(q, base)))
-    assert moved == len(public["quantities"])                    # the curve ball matters for what is asked
+    assert moved == len(analysis)                                # the curve ball matters for what is asked
     for mode in T.MODES:
         assert T.make_task(case("change"), "predict", mode)[0]["quantities"] == public["quantities"]
     assert T.make_task(case("change"), "predict", "no-solver")[0]["id"] != public["id"]
+    # a model whose design results are not verified: analysis quantities only
+    public2, _ = task("no_design", "predict")
+    assert 3 <= len(public2["quantities"]) <= 6 and "designRatio" not in {q["kind"] for q in public2["quantities"]}
+    assert "design" not in public2["verification"]["scope"]
 
 
 def test_select_quantities_is_seeded_and_one_per_entity():
@@ -223,35 +264,53 @@ def test_repair_task_is_judged_on_the_verified_intended_design():
     assert c["base"]["verification"]["status"] == "verified"
     ref = answers["reference"]
     assert ref["intendedModel"] == c["base"]["document"] and answers["baseVerification"]["status"] == "verified"
-    assert ref["designCriterion"] is False and "not a criterion" in public["criteria"]["design"]
+    # the design results of the intended design are verified here (tier F), so they are a criterion
+    assert c["base"]["designVerification"]["status"] == "verified"
+    assert ref["designCriterion"] is True and "every design check passes" in public["criteria"]["design"]
+    assert answers["baseDesignVerification"]["status"] == "verified"
     base, given = c["base"]["verification"]["reference"], c["verification"]["reference"]
+    dbase, dgiven = c["base"]["designVerification"]["designReference"], c["designVerification"]["designReference"]
+    assert {q["kind"] for q in ref["quantities"]} - {"designRatio"}
     for q in ref["quantities"]:
-        v = T.extract(q, base)
+        v = T.extract(q, base, dbase)
         assert v == ref["values"][q["id"]]["value"]
-        # the model as given is beyond the zero-credit error on every quantity asked
-        assert abs(T.extract(q, given) - v) > T.REPAIR_TOLERANCE["zero"] * abs(v)
+        # the model as given is beyond the zero-credit error on every quantity asked, a design ratio included
+        assert abs(T.extract(q, given, dgiven) - v) > T.REPAIR_TOLERANCE["zero"] * abs(v)
+    # where the design results of the intended design are NOT verified, nothing is scored on them
+    public2, answers2 = task("no_design", "repair")
+    assert answers2["reference"]["designCriterion"] is False and "not a criterion" in public2["criteria"]["design"]
+    assert not [q for q in public2["quantities"] if q["kind"] == "designRatio"]
     assert json.dumps(ref["values"]) not in json.dumps(public)
     assert all(str(r["value"]) not in public["statement"] for r in ref["values"].values())
 
 
 # ------------------------------------------------------------------------------------------ design
-def test_design_task_is_not_served_without_verified_design_results():
-    c = case("change")
+def test_design_task_is_not_served_without_verified_design_results(monkeypatch):
+    c = case("no_design")
+    assert c["verification"]["status"] == "verified"
     assert c["designVerification"]["status"] == "quarantined"
     assert c["designVerification"]["quarantine"]["category"] == "not-covered"
     with pytest.raises(T.TaskUnavailable) as e:
         T.make_task(c, "design", "tool-allowed")
     assert "tier F" in e.value.reason
-
-
-def test_design_task_and_reference_search_with_the_coverage_test_device(monkeypatch):
-    """The machinery of design tasks, exercised with a tier-F registry that counts everything as covered
-    (a test device; see bench_helpers.FullCoverage).  Checks the reference search, not any design value."""
+    # a predict task on it asks for no design ratio
+    assert not [q for q in task("no_design", "predict")[0]["quantities"] if q["kind"] == "designRatio"]
+    # the registry is what decides: with the test device that counts everything as covered (see
+    # bench_helpers.FullCoverage) the same cell has "verified" design results -- and another key
     import benchfea.verify.tier_f as tier_f
     monkeypatch.setattr(tier_f, "coverage_registry", full_coverage_registry)
-    c = T.build_case(*CELLS["change"])
+    d = T.build_case(*CELLS["no_design"])
+    assert d["designVerification"]["status"] == "verified"
+    assert d["key"] != c["key"] and d["key"]["versions"]["designCoverage"] != c["key"]["versions"]["designCoverage"]
+    assert T.task_id(d["key"], "predict", "tool-allowed") != T.task_id(c["key"], "predict", "tool-allowed")
+
+
+def test_design_task_and_reference_search():
+    """A design task on a model whose design results pass tier F with the real registry.  Checks the
+    reference search, not any design value."""
+    c = case("change")
     assert c["designVerification"]["status"] == "verified"
-    public, answers = T.make_task(c, "design", "tool-allowed")
+    public, answers = task("change", "design")
     cat, ref = public["catalogue"], answers["reference"]
     assert set(cat["groups"]) == {m["section"] for m in public["model"]["members"].values()}
     assert all(len(o) > 5 for o in cat["options"].values())
@@ -276,6 +335,6 @@ def test_design_task_and_reference_search_with_the_coverage_test_device(monkeypa
     with pytest.raises(ValueError):
         T.design_document(public["model"], cat, {next(iter(public["model"]["members"])): "I-not-in-the-catalogue"})
     assert answers["referenceDesignVerification"]["status"] == "verified"
-    # a predict task then also asks for a design ratio
-    p, pa = T.make_task(c, "predict", "tool-allowed")
+    # a predict task on this case also asks for a design ratio
+    p, pa = task("change", "predict")
     assert p["quantities"][-1]["kind"] == "designRatio" and 0 < pa["reference"]["values"][p["quantities"][-1]["id"]]["value"]

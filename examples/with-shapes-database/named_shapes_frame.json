@@ -1,0 +1,64 @@
+{
+  "formatVersion": "1.0.0",
+  "name": "Optional example - braced bay with sections given by standard shape name",
+  "description": "One braced bay. Every section is named as a standard shape, so this file NEEDS the AISC Shapes Database v16.0, which you supply yourself (data/user/README.md). Without it the file is refused with a message that says where to put the database.",
+  "units": {"force": "kip", "length": "in"},
+  "conventions": {"verticalAxis": "Z"},
+  "nodes": {
+    "A0": {"x": 0, "y": 0, "z": 0},
+    "A1": {"x": 0, "y": 0, "z": 144},
+    "B0": {"x": 240, "y": 0, "z": 0},
+    "B1": {"x": 240, "y": 0, "z": 144}
+  },
+  "supports": {
+    "A0": {"type": "pinned", "dofs": {"rx": "fixed", "rz": "fixed"}},
+    "B0": {"type": "pinned", "dofs": {"rx": "fixed", "rz": "fixed"}},
+    "A1": {"dofs": {"uy": "fixed", "rx": "fixed", "rz": "fixed"}},
+    "B1": {"dofs": {"uy": "fixed", "rx": "fixed", "rz": "fixed"}}
+  },
+  "materials": {
+    "steel": {"description": "structural steel", "E": 29000, "G": 11200, "Fy": 50, "Fu": 65, "unitWeight": 0.000284}
+  },
+  "sections": {
+    "column-W": {"type": "standard", "shape": "W10X49"},
+    "column-HSS": {"type": "standard", "shape": "HSS8X8X3/8"},
+    "beam": {"type": "standard", "shape": "w18x40"},
+    "brace": {"type": "standard", "shape": "Pipe3STD"}
+  },
+  "members": {
+    "CA": {"i": "A0", "j": "A1", "section": "column-W", "material": "steel"},
+    "CB": {"i": "B0", "j": "B1", "section": "column-HSS", "material": "steel"},
+    "BM": {"i": "A1", "j": "B1", "section": "beam", "material": "steel", "releases": {"i": {"rz": true}, "j": {"rz": true}}},
+    "X1": {"type": "tensionOnly", "i": "A0", "j": "B1", "section": "brace", "material": "steel"},
+    "X2": {"type": "tensionOnly", "i": "B0", "j": "A1", "section": "brace", "material": "steel"}
+  },
+  "loadCases": {
+    "D": {"description": "dead load and self weight", "loads": [
+      {"type": "selfWeight"},
+      {"type": "memberDistributed", "member": "BM", "direction": "Z", "w1": -0.05}
+    ]},
+    "L": {"description": "live load", "loads": [
+      {"type": "memberDistributed", "member": "BM", "direction": "Z", "w1": -0.08}
+    ]},
+    "W": {"description": "wind from the left", "loads": [
+      {"type": "nodal", "node": "A1", "Fx": 12}
+    ]},
+    "N": {"description": "minimum lateral load: 0.2 % of the dead + live load", "loads": [
+      {"type": "nodal", "node": "A1", "Fx": 0.07}
+    ]}
+  },
+  "combinations": {
+    "ULS1": {"description": "gravity", "factors": {"D": 1.2, "L": 1.6, "N": 1.6}},
+    "ULS2": {"description": "gravity + wind", "factors": {"D": 1.2, "L": 0.5, "W": 1.0}},
+    "SLS": {"description": "service live load", "factors": {"L": 1.0, "N": 1.0}, "purpose": "serviceability"}
+  },
+  "analysis": {"shearDeformation": false},
+  "design": {
+    "defaults": {"method": "LRFD"},
+    "groups": {
+      "columns": {"members": ["CA", "CB"], "role": "column", "Kx": 1.0, "Ky": 1.0, "sideswayInhibited": true},
+      "beams": {"members": ["BM"], "role": "beam", "bracing": {"topFlange": [0.5], "bottomFlange": [0.5]}, "deflectionLimits": [{"spanRatio": 360, "direction": "y", "combinations": ["SLS"]}]},
+      "braces": {"members": ["X1", "X2"], "role": "brace"}
+    }
+  }
+}

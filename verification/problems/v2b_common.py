@@ -140,11 +140,20 @@ class Library:
         self.here, self.slug, self.problems = Path(here), slug, {}
 
     def add(self, pid, title, source, analysis, mdl, targets, *, basis="published", tier="B", diagnosis=None,
-            limits=""):
+            limits="", shapes_database=False):
+        """``shapes_database=True``: the model names standard shapes (sections of type "standard").  It is
+        written as model.template.json, not model.json: the numbers of the shapes are not in the
+        repository, the engine completes the model at run time from the user's own shapes database, and
+        without that database the problem is reported as "not run" (benchfea.verify.problems)."""
         if pid in self.problems:
             raise ValueError("duplicate problem id " + pid)
+        named = [k for k, v in mdl["sections"].items() if v.get("type") == "standard"]
+        if bool(named) != bool(shapes_database):
+            raise ValueError(pid + ": shapes_database=True and sections of type 'standard' go together")
         p = {"id": pid, "title": title, "tier": tier, "source": source, "basis": basis, "analysis": analysis,
              "targets": targets, "status": "quarantined" if diagnosis else "active"}
+        if shapes_database:
+            p["requires"] = ["shapes-database"]
         if diagnosis:
             p["quarantine"] = {"diagnosis": diagnosis}
         if limits:
@@ -161,5 +170,8 @@ class Library:
             d = self.here / pid
             d.mkdir(exist_ok=True)
             (d / "problem.json").write_text(json.dumps(p, indent=1) + "\n", encoding="utf-8")
-            (d / "model.json").write_text(json.dumps(mdl, indent=1) + "\n", encoding="utf-8")
+            name, other = (("model.template.json", "model.json") if p.get("requires") else
+                           ("model.json", "model.template.json"))
+            (d / name).write_text(json.dumps(mdl, indent=1) + "\n", encoding="utf-8")
+            (d / other).unlink(missing_ok=True)
         print(f"{len(self.problems)} problems written to {self.here}")

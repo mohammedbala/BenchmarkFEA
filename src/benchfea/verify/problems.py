@@ -3,7 +3,12 @@
 Layout (docs/VERIFICATION.md, "Problem library")::
 
     verification/problems/<source-slug>/<problem-id>/
-        model.json      a normal benchfea input file
+        model.json      a normal benchfea input file that needs nothing but this repository
+     or model.template.json   (instead of model.json, never both) an input file that names standard
+                        shapes (sections of ``type: standard``).  The numbers of those shapes are not in
+                        the repository: the model is completed AT RUN TIME from this template and the
+                        user's own copy of the AISC Shapes Database (docs/SHAPES_DATABASE.md).
+                        problem.json then carries ``"requires": ["shapes-database"]``.
         problem.json    {"id", "title", "tier": "A" | "B",
                          "source": {"work", "edition", "location", "pages", "notes"},
                          "basis": "published" | "derived-here" | "recomputed-from-published-statement",
@@ -31,6 +36,11 @@ failed       declared active but a target is missed or a tier shows a disagreeme
              fix the problem or quarantine it with a diagnosis; ``benchfea verify`` exits nonzero.
 quarantined  declared quarantined (targets are still evaluated and reported, never counted as passed).
 invalid      the directory could not be loaded.
+not-run      the problem requires the shapes database (model.template.json) and no database is available:
+             nothing was computed.  Neither passed nor failed; ``benchfea verify`` reports the number and
+             the reason and does not exit nonzero for it.  (A database that is present but lacks the shape,
+             or cannot be read, is NOT this state: the engine then refuses the model and an active
+             problem fails.)
 """
 from __future__ import annotations
 
@@ -45,7 +55,11 @@ from .policy import POLICY, check_target_tolerance
 from .record import LibraryReport, ProblemRecord, TargetResult
 
 __all__ = ["ProblemSpec", "ProblemError", "load_problem", "find_problems", "library_root", "evaluate_targets",
-           "verify_problem", "verify_library", "EXTRACTORS", "resolve_path"]
+           "verify_problem", "verify_library", "EXTRACTORS", "resolve_path", "MODEL_FILE", "TEMPLATE_FILE",
+           "SHAPES_DATABASE", "database_absent"]
+
+MODEL_FILE, TEMPLATE_FILE = "model.json", "model.template.json"
+SHAPES_DATABASE = "shapes-database"                       # the only value of problem.json "requires"
 
 BASES = ("published", "derived-here", "recomputed-from-published-statement")
 STATION_QUANTITIES = ("N", "Vy", "Vz", "T", "My", "Mz", "ux", "uy", "uz")
@@ -77,10 +91,17 @@ class ProblemSpec:
     quarantine: dict | None = None
     limits_note: str = ""
     notes: list = field(default_factory=list)          # policy remarks found while loading
+    requires: tuple = ()                               # () or ("shapes-database",)
+
+    @property
+    def requires_shapes_database(self) -> bool:
+        return SHAPES_DATABASE in self.requires
 
     @property
     def model_path(self) -> Path:
-        return self.directory / "model.json"
+        """The input file of the problem: model.json, or the template that the engine completes with
+        the user's shapes database when the problem is run."""
+        return self.directory / (TEMPLATE_FILE if self.requires_shapes_database else MODEL_FILE)
 
     @property
     def needs_design(self) -> bool:
@@ -111,11 +132,20 @@ def find_problems(root=None) -> list:
 def load_problem(directory) -> ProblemSpec:
     d = Path(directory)
     errors = []
-    pj, mj = d / "problem.json", d / "model.json"
+    pj, mj, tj = d / "problem.json", d / MODEL_FILE, d / TEMPLATE_FILE
     if not pj.is_file():
         raise ProblemError([f"{pj}: missing"])
-    if not mj.is_file():
+    if mj.is_file() and tj.is_file():
+        errors.append(f"{d}: holds both {MODEL_FILE} and {TEMPLATE_FILE}; a problem has one of them")
+    elif not mj.is_file() and not tj.is_file():
         errors.append(f"{mj}: missing")
+    model_file = tj if tj.is_file() and not mj.is_file() else mj
+    named = _named_shapes(model_file) if model_file.is_file() else []
+    if model_file == mj and named:
+        errors.append(f"{mj}: section(s) {', '.join(named)} are given by shape name (type 'standard'), which needs "
+                      f"the shapes database; a committed {MODEL_FILE} must not need it - use {TEMPLATE_FILE}")
+    if model_file == tj and not named:
+        errors.append(f"{tj}: names no standard shape, so it does not need the shapes database; use {MODEL_FILE}")
     try:
         data = json.loads(pj.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
@@ -135,6 +165,13 @@ def load_problem(directory) -> ProblemSpec:
         errors.append(f"problem.json: basis must be one of {', '.join(BASES)}")
     if data["status"] not in ("active", "quarantined"):
         errors.append("problem.json: status must be 'active' or 'quarantined'")
+    requires = data.get("requires", [])
+    if not isinstance(requires, list) or any(r != SHAPES_DATABASE for r in requires) or len(requires) > 1:
+        errors.append(f"problem.json: 'requires' must be absent or [\"{SHAPES_DATABASE}\"]")
+        requires = []
+    if bool(requires) != (model_file == tj):
+        errors.append(f"problem.json: \"requires\": [\"{SHAPES_DATABASE}\"] and {TEMPLATE_FILE} go together "
+                      "(one is present without the other)")
     src = data["source"]
     if not isinstance(src, dict) or not src.get("work"):
         errors.append("problem.json: source must be an object with at least 'work'")
@@ -180,7 +217,32 @@ def load_problem(directory) -> ProblemSpec:
         raise ProblemError(errors)
     return ProblemSpec(data["id"], d, data["title"], data["tier"], dict(src), data["basis"],
                        str(data.get("analysis", "")), targets, data["status"], data.get("quarantine"),
-                       str(data.get("limitsNote", "")), notes)
+                       str(data.get("limitsNote", "")), notes, tuple(requires))
+
+
+def _named_shapes(path: Path) -> list:
+    """Ids of the sections of an input file that are given by shape name (they need the shapes database)."""
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []                                      # reported when the engine reads the file
+    sections = doc.get("sections") if isinstance(doc, dict) else None
+    if not isinstance(sections, dict):
+        return []
+    return [str(k) for k, v in sections.items() if isinstance(v, dict) and v.get("type") == "standard"]
+
+
+def database_absent() -> str | None:
+    """None when a shapes database is available; otherwise the reason, as text.  "Available" means only
+    that a file is found where the reader looks; a file that cannot be read is found (and then makes the
+    engine refuse the model, which is a failure, not this state)."""
+    from ..shapes import DEFAULT_NAMES, ENV_DB, find_database
+    path = find_database()
+    if path is not None and Path(path).is_file():
+        return None
+    return ("database absent: the problem names standard shapes and needs the user's own copy of the AISC Shapes "
+            f"Database v16.0, which is not part of this repository (put it at data/user/{DEFAULT_NAMES[0]} or set "
+            f"{ENV_DB}; docs/SHAPES_DATABASE.md)")
 
 
 # ====================================================================================== targets
@@ -399,7 +461,14 @@ def verify_problem(directory, *, tiers="all", budget: float | None = None, cache
     except ProblemError as e:
         return ProblemRecord(d.name, str(d), "invalid", errors=e.errors, seconds=time.perf_counter() - t0)
     rec = ProblemRecord(spec.id, str(d), "failed", spec.status, spec.tier, spec.title, spec.source, spec.basis,
-                        quarantine=spec.quarantine, notes=list(spec.notes), limits_note=spec.limits_note)
+                        quarantine=spec.quarantine, notes=list(spec.notes), limits_note=spec.limits_note,
+                        requires=list(spec.requires))
+    if spec.requires_shapes_database:
+        reason = database_absent()
+        if reason:
+            rec.outcome, rec.not_run_reason = "not-run", reason
+            rec.seconds = time.perf_counter() - t0
+            return rec
     model_record = verify_model(spec.model_path, tiers=tiers, budget=budget, cache=cache, targets=spec,
                                 foreign_timeout=foreign_timeout, extra_evidence=extra_evidence,
                                 name=f"{d.parent.name}/{spec.id}")
@@ -408,7 +477,7 @@ def verify_problem(directory, *, tiers="all", budget: float | None = None, cache
     if model_record.kind != "results" or model_record.status == "refused":
         why = "; ".join(p.get("message", "") for p in (model_record.refusal or {}).get("problems", [])[:2]) \
             or "the model is unstable (the engine returned a mechanism diagnosis)"
-        failures.append(f"the engine produced no results for model.json: {why}")
+        failures.append(f"the engine produced no results for {spec.model_path.name}: {why}")
     else:
         t = model_record.tiers[spec.tier]
         rec.targets = [TargetResult(**_target_kwargs(row)) for row in t.details.get("targets", [])]

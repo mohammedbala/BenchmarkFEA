@@ -6,11 +6,11 @@
   "work": "ANSI/AISC 360-22, Specification for Structural Steel Buildings (American Institute of Steel Construction), Commentary",
   "edition": "August 1, 2022",
   "pages": "p. 16.1-337 (text p. 16.1-336 to 16.1-337)",
-  "notes": "input data and targets read on the cited page; nothing of the source is reproduced. Section properties of the W14x48 are not given by the source and are not taken from any table: I_x is calibrated on the source's own P = 0 deflection without shear deformation of Case 2, the shear flexibility on the source's P = 0 deflections with and without shear deformation (see build_problems.py and README.md)",
+  "notes": "input data and targets read on the cited page; nothing of the source is reproduced. The source names the shape (W14x48 / W360x72) and gives no section property: the model names the shape and takes A and I_x from the user's copy of the AISC Shapes Database v16.0 at run time (no value of the database is stored here). Shear area and G are not stated by the source (see analysis and README.md)",
   "location": "Commentary Section C2.1, Fig. C-C2.3 (benchmark problem Case 2), SI table, column P = 890, unbracketed values"
  },
  "basis": "published",
- "analysis": "Case 2 of the source: fixed-base cantilever under a lateral load of 4.45 kN and the axial compression P at the top; targets: moment at the base and lateral deflection of the top. Axial load level P = 890 x 1000 N (load case P holds the unit axial load, the combination factor is the level). SI table: E = 200 000 MPa, L = 8.53 m, I = 2.01011e+08 mm^4 (calibrated, see source.notes), G A_s = 3.79585e+08 N (calibrated on the P = 0 column of this case; shear deformation included: the source's unbracketed values). Member vertical along global Z, bending in the X-Z plane about local z (the section's Iz = Iy = I). Second-order analysis; the engine's member carries the exact stability functions, so one member is the exact solution of the second-order theory. The support idealisation is read from the source's sketch.",
+ "analysis": "Case 2 of the source: fixed-base cantilever under a lateral load of 4.45 kN and the axial compression P at the top; targets: moment at the base and lateral deflection of the top. Axial load level P = 890 x 1000 N (load case P holds the unit axial load, the combination factor is the level). SI table: E = 200 000 MPa, L = 8.53 m, Section: W360X72 by name; A, I_x from the user's AISC Shapes Database v16.0 at run time. Shear deformation included (the source's unbracketed values) with G = 77200 (AISC 360-22 Section E4; not stated by the source for this problem) and the engine's shear area of a named I-shape, A_sy = d t_w (not in the database, not stated by the source). Member vertical along global Z, bending in the X-Z plane about local z (the major axis of the shape); plane problem: uy, rx, rz of both nodes are held. Second-order analysis; the engine's member carries the exact stability functions, so one member is the exact solution of the second-order theory. The support idealisation is read from the source's sketch.",
  "targets": [
   {
    "extract": "memberStation",
@@ -39,5 +39,8 @@
   }
  ],
  "status": "active",
- "limitsNote": "Section properties are calibrated on the source's own P = 0 values (the source gives none): the problem verifies the second-order amplification, not section properties. It does NOT test shear deformation: the source's acceptance tolerance (3 % on moments, 5 % on deflections) is wider than the whole effect of shear deformation in its tables (at most 1.3 % on a moment and 3.5 % on a deflection between the bracketed and unbracketed values), so these targets would also be met without shear deformation; and the shear stiffness is calibrated on a difference the source prints to one significant digit."
+ "requires": [
+  "shapes-database"
+ ],
+ "limitsNote": "Requires the user's AISC Shapes Database v16.0 (the source names the shape and gives no property); without it the problem is not run. It does NOT test shear deformation: the source's acceptance tolerance (3 % on moments, 5 % on deflections) is wider than the whole effect of shear deformation in its tables (at most 1.3 % on a moment and 3.5 % on a deflection between the bracketed and unbracketed values), so these targets would also be met without shear deformation. The shear area (the engine's d t_w) and G are not stated by the source."
 }

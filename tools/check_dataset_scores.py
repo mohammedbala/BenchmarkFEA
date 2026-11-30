@@ -59,7 +59,7 @@ def one(args) -> dict:
 
 
 def manifest_hash(root: Path) -> str:
-    return hashlib.sha256((root / "tasks" / "manifest.json").read_bytes()).hexdigest()
+    return hashlib.sha256((root / "answers" / "manifest.json").read_bytes()).hexdigest()
 
 
 def update_checks(root: Path, key: str, summary: dict) -> None:
@@ -78,13 +78,13 @@ def main(argv=None) -> int:
     ap.add_argument("--limit", type=int, default=None, help="only the first N tasks (nothing is stored)")
     args = ap.parse_args(argv)
     root = Path(args.root)
-    manifest = json.loads((root / "tasks" / "manifest.json").read_text(encoding="utf-8"))
+    manifest = json.loads((root / "answers" / "manifest.json").read_text(encoding="utf-8"))
     files = [str(root / "tasks" / t["file"]) for t in manifest["tasks"]][: args.limit]
     jobs = [(f, args.cache) for f in files]
     rows = []
     if args.workers > 1:
         import multiprocessing
-        with multiprocessing.get_context("spawn").Pool(args.workers) as pool:
+        with multiprocessing.get_context("spawn").Pool(args.workers, maxtasksperchild=10) as pool:
             for k, r in enumerate(pool.imap_unordered(one, jobs, chunksize=2)):
                 rows.append(r)
                 if (k + 1) % 50 == 0:

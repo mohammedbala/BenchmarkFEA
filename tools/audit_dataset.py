@@ -34,9 +34,13 @@ scoring      the answer built from the hidden reference scores 1.0, a wrong one 
              ``tests/test_dataset.py`` and the build's own check).
 leaks        the first observation and info of the environment for a sample of tasks contain neither
              the name of the curve ball, nor the target of the change, nor a hash of the record.
+tasks folder every file under ``<root>/tasks`` (``benchfea.bench.dataset.hidden_side_under_tasks``): the
+             public manifest names no curve ball and has no key of the hidden side; no task file or
+             model file holds the curve-ball name of its own task or a piece of its change record
+             (the explanation and precondition texts, the hash of the intended model, a change entry).
 
 Without ``--limit`` the summary is also stored under the key ``audit`` of ``<root>/CHECKS.json`` with
-the SHA-256 of the manifest it belongs to.  Exit code 0 when nothing is found, 1 otherwise.  This is an audit by computation; it does not say that
+the SHA-256 of the full manifest (``answers/manifest.json``) it belongs to.  Exit code 0 when nothing is found, 1 otherwise.  This is an audit by computation; it does not say that
 anybody reviewed, approved or certified a task.
 """
 from __future__ import annotations
@@ -372,6 +376,11 @@ def main(argv=None) -> int:
         except Exception:
             pass
     summary["leaks"] = {"tasksProbed": len(sample), "found": n_leak}
+    # ---------------------------------------------------------------- the tasks folder (every file)
+    in_tasks = dataset.hidden_side_under_tasks(root)
+    findings += [f"tasks folder: {x}" for x in in_tasks]
+    summary["tasksFolder"] = {"files": sum(1 for f in (root / "tasks").rglob("*") if f.is_file()),
+                              "found": len(in_tasks)}
     summary["findings"] = findings
     print(json.dumps(summary, indent=1))
     if "--json" in argv:

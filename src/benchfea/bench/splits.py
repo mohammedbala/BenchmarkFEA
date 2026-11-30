@@ -29,7 +29,7 @@ split is a function of ``(family, curve_ball, seed)`` alone and ``is_held_out`` 
     combinations("train")                                # [(family, curve ball), ...] served by default
 
 ``servedCombinations`` in the file is the list of pairs for which the dataset build produced at least
-one verified instance (measured, see data/tasks/manifest.json); the environment draws from it when
+one verified instance (measured, see data/answers/manifest.json); the environment draws from it when
 the caller does not name a family and a curve ball.  A pair outside the list can still be requested
 explicitly; it then usually has no verified instance and the request is refused with the reason.
 """

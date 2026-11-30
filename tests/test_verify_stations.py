@@ -238,18 +238,25 @@ def test_report_says_what_the_passed_problems_compare_against():
     by_id = {r.id: r for r in rep.problems}
     assert tool._target_kinds(by_id["portal-fixed-uniform-load"]) == {"printed": 0, "byConstruction": 0,
                                                                       "recomputed": 5, "derived": 0}
-    assert tool._target_kinds(by_id["case-2-us-without-shear-p0"]) == {"printed": 1, "byConstruction": 1,
+    # the Commentary problems name their shape and need the user's shapes database: not run here (the tests
+    # never see a user's database unless they ask for it), neither passed nor failed; their targets are all
+    # printed numbers now (nothing is calibrated on the source any more, so nothing is "by construction")
+    assert by_id["case-2-us-without-shear-p0"].outcome == "not-run" and rep.ok
+    assert "database absent" in by_id["case-2-us-without-shear-p0"].not_run_reason
+    assert tool._target_kinds(by_id["case-2-us-without-shear-p0"]) == {"printed": 2, "byConstruction": 0,
                                                                        "recomputed": 0, "derived": 0}
     assert tool._target_kinds(by_id["ex-5-9-portal-axially-rigid"])["printed"] == 6
     text = "\n".join(tool.evidence_section(rep))
     assert "not always a reproduction of a published number" in text
-    assert "| staad | recomputed-from-published-statement | 1 | 1 | 0 | 0 | 0 | 0 | 5 | 0 |" in text
+    assert "| staad | recomputed-from-published-statement | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 5 | 0 |" in text
+    assert "| aisc-commentary | published | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 |" in text      # not run, no targets counted
     assert "1 passed problem(s) with a published statement have no printed target at all" in text
 
 
-def test_aisc_commentary_shear_problems_say_that_they_do_not_test_shear_deformation_and_it_is_true():
+def test_aisc_commentary_shear_problems_say_that_they_do_not_test_shear_deformation_and_it_is_true(shapes_db):
     """The source's tolerance (3 % / 5 %) is wider than the whole shear effect of its tables: every
-    with-shear target is also met by the same model WITHOUT shear deformation.  The limits note says so."""
+    with-shear target is also met by the same model WITHOUT shear deformation.  The limits note says so.
+    (The problems name their shape: the test needs the user's shapes database and is skipped without it.)"""
     lib = ROOT / "verification" / "problems" / "aisc-commentary"
     if not lib.is_dir():
         pytest.skip("verification library not present")
@@ -269,7 +276,7 @@ def test_aisc_commentary_shear_problems_say_that_they_do_not_test_shear_deformat
 def test_dataset_audit_tool_finds_nothing_on_the_first_models_of_the_dataset(capsys):
     """tools/audit_dataset.py: split rule, hashes, engine re-solve, independent tableau solver, mechanism
     count, scoring of right and wrong answers, leak probe -- here on the first models only."""
-    if not (ROOT / "data" / "tasks" / "manifest.json").exists():
+    if not (ROOT / "data" / "answers" / "manifest.json").exists():
         pytest.skip("dataset not present")
     spec = importlib.util.spec_from_file_location("audit_dataset", ROOT / "tools" / "audit_dataset.py")
     tool = importlib.util.module_from_spec(spec)

@@ -233,7 +233,7 @@ A cell lists the effect classes obtained on the models of the family: **A** = ch
 
 The perturbed model of each of the 36 examples of section 6 was put through `benchfea.verify.verify_model` (all tiers, analysis results or mechanism diagnosis): 1 `quarantined`, 1 `refused`, 34 `verified`. The outcome is stated with each example; `verified` means only that the reference passed the tiers listed, at the tolerances of docs/VERIFICATION.md. A `quarantined` example shows a perturbed model whose reference is not publishable as it stands.
 
-For the 5 design-only examples the run was repeated with the design results (tier F): 5 `quarantined`. Tier F is about the design checks a model uses, not about the curve ball: the BASE models of these examples, verified with their design results in the same way, gave 5 `quarantined` (categories: not-covered). As long as a limit state used by a model lacks full tier-F coverage, neither the base nor the perturbed design results of that model are publishable as verified; the analysis results of the design-only examples (identical to those of the base model) are covered by the analysis run above.
+For the 5 design-only examples the run was repeated with the design results (tier F): 5 `verified`. Tier F is about the design checks a model uses, not about the curve ball: the BASE models of these examples, verified with their design results in the same way, gave 5 `verified`. Where a limit state used by a model lacks full tier-F coverage, neither the base nor the perturbed design results of that model are publishable as verified (many models of the other families use one: see section 8 of BENCHMARK.md); the analysis results of the design-only examples (identical to those of the base model) are covered by the analysis run above. Part of the tier-F coverage rests on Design Examples tests that can be re-run only with the user-supplied AISC Shapes Database (VERIFICATION.md section 2); the runs on this page need no database.
 
 ## 6. The curve balls
 
@@ -559,7 +559,7 @@ Example (actual run, seed 0) on `generate("continuous_beam", seed=1, difficulty=
 * Materiality criterion met: `designPassFailChanged`.
 * Expected verification route: benchfea verify: every applicable tier; tier C (two independent solvers) is expected to be able to follow the perturbed model; design results: tier F (--design).
 * Verification run on this perturbed model (`benchfea verify`, analysis results): `verified` -- passed tiers A, C, D, E, which are all the tiers that apply (meaning and tolerances: docs/VERIFICATION.md).
-* The same with the design results (`--design`, tier F): `quarantined` (category `not-covered`; not passed: F) -- tier F: NOT publishable: 1 clause item(s) without full coverage, 0 used check(s) notChecked / refused: Eq. F2-7: no Design Examples reproduction (b) -- used by 1 check(s), e.g. member B1, combination ULS1: flexure, major axis: lateral-torsional buckling
+* The same with the design results (`--design`, tier F): `verified` -- passed tiers A, C, D, E, F.
 * 1 target(s) were tried and dropped before this one, e.g. *design member B1: Ly = 23000 (2 x the longest unbraced segment of the base model)* -- below the materiality threshold: analysis change 0.000%, design ratio change 0.000%.
 
 #### `design_k_changed` -- effective length factor changed
@@ -580,7 +580,7 @@ Example (actual run, seed 0) on `generate("portal_frame", seed=1, difficulty=1)`
 * Materiality criterion met: `designRatioChange`.
 * Expected verification route: benchfea verify: every applicable tier; tier C (two independent solvers) is expected to be able to follow the perturbed model; design results: tier F (--design).
 * Verification run on this perturbed model (`benchfea verify`, analysis results): `verified` -- passed tiers C, D, E, which are all the tiers that apply (meaning and tolerances: docs/VERIFICATION.md).
-* The same with the design results (`--design`, tier F): `quarantined` (category `not-covered`; not passed: F) -- tier F: NOT publishable: 1 clause item(s) without full coverage, 0 used check(s) notChecked / refused: Eq. F2-7: no Design Examples reproduction (b) -- used by 4 check(s), e.g. member C1, combination ULS1: flexure, major axis: lateral-torsional buckling
+* The same with the design results (`--design`, tier F): `verified` -- passed tiers C, D, E, F.
 * 3 target(s) were tried and dropped before this one, e.g. *Ky 1 -> 0.5 at design member C2 (built-in default 1)* -- below the materiality threshold: analysis change 0.000%, design ratio change 0.000%.
 
 Refused where it does not matter, e.g. on `generate("continuous_beam", seed=1, difficulty=1)`: *none of the 4 target(s) tried has a material effect of class design-only: Kx 1 -> 2 at design member B1 (built-in default 1): below the materiality threshold: analysis change 0.000%, design ratio change 0.000%; Ky 1 -> 2 at design member B1 (built-in default 1): below the materiality threshold: analysis change 0.000%, design ratio change 0.000%; Kx 1 -> 0.5 at design member B1 (built-in default 1): below the mate ...*
@@ -603,7 +603,7 @@ Example (actual run, seed 0) on `generate("continuous_beam", seed=1, difficulty=
 * Materiality criterion met: `designPassFailChanged`.
 * Expected verification route: benchfea verify: every applicable tier; tier C (two independent solvers) is expected to be able to follow the perturbed model; design results: tier F (--design).
 * Verification run on this perturbed model (`benchfea verify`, analysis results): `verified` -- passed tiers A, C, D, E, which are all the tiers that apply (meaning and tolerances: docs/VERIFICATION.md).
-* The same with the design results (`--design`, tier F): `quarantined` (category `not-covered`; not passed: F) -- tier F: NOT publishable: 1 clause item(s) without full coverage, 0 used check(s) notChecked / refused: Eq. F2-7: no Design Examples reproduction (b) -- used by 1 check(s), e.g. member B1, combination ULS1: flexure, major axis: lateral-torsional buckling
+* The same with the design results (`--design`, tier F): `verified` -- passed tiers A, C, D, E, F.
 * 1 target(s) were tried and dropped before this one, e.g. */design/groups/beams/bracing/bottomFlange: only the point nearest the middle kept* -- below the materiality threshold: analysis change 0.000%, design ratio change 0.000%.
 
 Refused where it does not matter, e.g. on `generate("portal_frame", seed=1, difficulty=1)`: *none of the 8 target(s) tried has a material effect of class design-only: /design/groups/rafters/bracing/topFlange: only the point nearest the middle kept: below the materiality threshold: analysis change 0.000%, design ratio change 0.000%; /design/groups/rafters/bracing/topFlange: point 0.6 removed: below the materiality threshold: analysis change 0.000%, design ratio change 0.000%; /design/groups/rafters/bracin ...*
@@ -627,7 +627,7 @@ Example (actual run, seed 0) on `generate("continuous_beam", seed=1, difficulty=
 * Materiality criterion met: `designPassFailChanged`.
 * Expected verification route: benchfea verify: every applicable tier; tier C (two independent solvers) is expected to be able to follow the perturbed model; design results: tier F (--design).
 * Verification run on this perturbed model (`benchfea verify`, analysis results): `verified` -- passed tiers A, C, D, E, which are all the tiers that apply (meaning and tolerances: docs/VERIFICATION.md).
-* The same with the design results (`--design`, tier F): `quarantined` (category `not-covered`; not passed: F) -- tier F: NOT publishable: 1 clause item(s) without full coverage, 0 used check(s) notChecked / refused: Eq. F2-7: no Design Examples reproduction (b) -- used by 1 check(s), e.g. member B1, combination ULS1: flexure, major axis: lateral-torsional buckling
+* The same with the design results (`--design`, tier F): `verified` -- passed tiers A, C, D, E, F.
 
 Refused where it does not matter, e.g. on `generate("portal_frame", seed=1, difficulty=1)`: *none of the 1 target(s) tried has a material effect of class design-only: /design/groups/rafters/bracing: flange brace points deleted: below the materiality threshold: analysis change 0.000%, design ratio change 0.000%*
 
@@ -649,7 +649,7 @@ Example (actual run, seed 0) on `generate("continuous_beam", seed=1, difficulty=
 * Materiality criterion met: `designRatioChange`.
 * Expected verification route: benchfea verify: every applicable tier; tier C (two independent solvers) is expected to be able to follow the perturbed model; design results: tier F (--design).
 * Verification run on this perturbed model (`benchfea verify`, analysis results): `verified` -- passed tiers A, C, D, E, which are all the tiers that apply (meaning and tolerances: docs/VERIFICATION.md).
-* The same with the design results (`--design`, tier F): `quarantined` (category `not-covered`; not passed: F) -- tier F: NOT publishable: 1 clause item(s) without full coverage, 0 used check(s) notChecked / refused: Eq. F2-7: no Design Examples reproduction (b) -- used by 6 check(s), e.g. member B1, combination ULS1: flexure, major axis: lateral-torsional buckling
+* The same with the design results (`--design`, tier F): `verified` -- passed tiers A, C, D, E, F.
 
 Refused where it does not matter, e.g. on `generate("portal_frame", seed=1, difficulty=1)`: *none of the 3 target(s) tried has a material effect of class design-only: /design/groups/columns: both flanges braced at the quarter points: below the materiality threshold: analysis change 0.000%, design ratio change 0.000%; /design/groups/columns: both flanges braced at the midspan: below the materiality threshold: analysis change 0.000%, design ratio change 0.000%; /design/groups/columns: both flanges braced a ...*
 

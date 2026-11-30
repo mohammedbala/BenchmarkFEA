@@ -18,8 +18,10 @@ pip install -e ".[dev,env,crosscheck,shapes]"
 ```
 
 `dev` is pytest; `env` is Gymnasium; `crosscheck` is OpenSeesPy and PyNite, without which tier C
-cannot run and the tests that need it fail; `shapes` is openpyxl, without which one test of the
-`.xlsx` reader is skipped. Set one thread for the linear algebra library before running
+cannot run and the tests that need it fail; `shapes` is openpyxl, which the reader of the shapes database does
+not need; two tests that compare the reader with it are skipped without it. The tests on the AISC
+Shapes Database itself are skipped unless you have put your own copy in `data/user/`
+([data/user/README.md](data/user/README.md)). Set one thread for the linear algebra library before running
 anything long: the matrices are small, and a multi-threaded library was measured to be far slower.
 
 ```bash
@@ -76,13 +78,15 @@ runs them.
 |---|---|
 | `src/benchfea/schema/benchfea-input-1.0.schema.json` | `python3 -m benchfea.schema.build_schema` |
 | `docs/INPUT_REFERENCE.md` | `python3 tools/build_input_reference.py` |
-| `src/benchfea/verify/design_coverage.json` | `python3 tools/build_design_coverage.py` |
+| `src/benchfea/verify/design_coverage.json` | `python3 tools/build_design_coverage.py` (with your shapes database present it is rebuilt in full; without it the stored entries that need the database are kept and reported as not recomputed). **If the set of covered clause items changes, the dataset has to be rebuilt:** the case key carries a digest of that set (`versions.designCoverage`), and `tests/test_dataset.py` fails until `data/` is rebuilt |
 | `examples/expected.json`, the result tables in `examples/*.md`, `examples/01_simple_beam.yaml` | `python3 tools/build_examples.py` |
 | `docs/CURVEBALLS.md` | `python3 tools/build_curveball_docs.py` (several minutes) |
 | `src/benchfea/bench/splits.json` (the held-out combinations) | `python3 tools/apply_split_rule.py` |
 | the marked blocks of `data/DATA_CARD.md` and `docs/BENCHMARK.md` | `python3 tools/build_dataset_docs.py` |
 | `docs/VERIFICATION_REPORT.md` | `python3 tools/build_verification_report.py` (no `--check`: it is a record of a run) |
-| `data/tasks/`, `data/answers/` | `benchfea bench make-dataset` (see [data/DATA_CARD.md](data/DATA_CARD.md), "How to rebuild") |
+| `verification/shapes_database_evidence.json` and the marked block of `docs/SHAPES_DATABASE.md` | `python3 tools/build_shapes_evidence.py` — needs your copy of the AISC Shapes Database; without it `--check` only compares the block with the stored file. Counts and relative differences only: never add a value of the database |
+| `data/tasks/` (the public side, its manifest included), `data/answers/` (the hidden side: answers files and the full manifest) | `benchfea bench make-dataset` (see [data/DATA_CARD.md](data/DATA_CARD.md), "How to rebuild"); needs no shapes database |
+| `data/CHECKS.json` | `python3 tools/check_dataset_scores.py data` and `python3 tools/audit_dataset.py data`, after a build |
 
 Links between the documents are tested by `python3 tools/check_links.py`.
 `docs/OUTPUT_REFERENCE.md` and `docs/REQUIREMENTS_TRACE.md` are written by hand. A new key in an output
@@ -155,19 +159,33 @@ assumed ([docs/CURVEBALLS.md](docs/CURVEBALLS.md)).
 5. **Documents regenerated.** `python3 tools/build_curveball_docs.py`, then
    `python3 tools/apply_split_rule.py`. If the second tool reports that the held-out combinations
    changed, the dataset has to be rebuilt.
-6. A change to an existing curve ball that alters the output of any (model, name, seed) requires
-   `CURVEBALL_VERSION` in `curveballs/registry.py` to be raised.
+6. A change to an existing curve ball that alters the perturbed model, the target or a measured
+   value of any (model, name, seed) requires `CURVEBALL_VERSION` in `curveballs/registry.py` to be
+   raised (it seeds the draws, so every curve ball is then drawn anew). A change of wording in a note
+   of the change record does not; the stored answers files then differ in that text until the next
+   rebuild of the dataset.
 
 ### (d) A verification problem
 
 A problem is a directory `verification/problems/<source>/<problem-id>/` with two files
 ([docs/VERIFICATION.md, section 3](docs/VERIFICATION.md#3-problem-library)):
 
-* `model.json` — a normal input file;
+* `model.json` — a normal input file that needs nothing but this repository (the loader refuses
+  one that names a standard shape);
 * `problem.json` — `id`, `title`, `tier` (`A` derived here, `B` published), `source` (`work`,
   `edition`, `location` = example, figure or equation number, `pages`, `notes`), `basis`,
   `analysis`, `targets`, `status` (`active` or `quarantined`), and for a quarantined problem
   `quarantine.diagnosis`.
+
+**A source that names a shape and prints no properties.** Do not copy the shape's numbers from the
+AISC Shapes Database into the repository. Write `model.template.json` *instead of* `model.json`:
+the same input file, with the section given only by name (`"type": "standard"`), and put
+`"requires": ["shapes-database"]` in `problem.json` (the helper `Library.add(...,
+shapes_database=True)` of `verification/problems/v2b_common.py` does both). The engine completes
+the model from the user's database when the problem is run; without the database the problem is
+reported as *not run*, neither passed nor failed. Values that the source itself prints for its
+example may be written as the example's data. `verification/problems/aisc-commentary/` is the
+model to follow.
 
 **Basis values.** `published`: every target is a number printed in the source. 
 `recomputed-from-published-statement`: only the problem statement is published; the targets were
@@ -232,8 +250,12 @@ with `python3 tools/build_verification_report.py`.
 * **No copied text, tables or figures.** Cite, then compute. Problem data are restated in your own
   words; printed result numbers are quoted as numbers with their page.
 * **No AISC documents and no shapes data in the repository.** Not the Specification, not the
-  Manual, not the Design Examples, not the Shapes Database, not an extract of any of them. A user
-  supplies their own copy ([`data/user/README.md`](data/user/README.md)).
+  Manual, not the Design Examples, not the Shapes Database, not an extract of any of them: no row,
+  no table of its values, in code, tests, documents, fixtures or generated files. A user supplies
+  their own copy ([`data/user/README.md`](data/user/README.md)). A test that needs the database
+  takes the fixture `shapes_db` (it is skipped without the file) and reads every number it compares
+  from the file while it runs; a test of the reader uses a made-up file
+  (`tests/test_shapes_reader.py`).
 * **No client or project data**, and no personal names, e-mail addresses or private file paths in
   any file.
 * **The engine is written from the mechanics** ([docs/THEORY.md](docs/THEORY.md)). Do not port

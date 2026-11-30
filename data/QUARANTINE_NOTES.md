@@ -1,8 +1,8 @@
 # Notes on the quarantine log of this build
 
 Written diagnoses of the attempts that the build logged with category `disagreement`, and of two
-groups of `not-representable` attempts that share one cause. They belong to the manifest whose
-SHA-256 begins with `c87dd884255cdd43`; the counts by category are generated on the data card
+groups of `not-representable` attempts that share one cause. They belong to the full manifest
+(`answers/manifest.json`) whose SHA-256 begins with `9a2903c6077d8f9c`; the counts by category are generated on the data card
 (`DATA_CARD.md`, "Quarantine log"). Every attempt listed here stays quarantined: nothing is served
 from it, and no tolerance or check was changed because of it. The numbers were measured by running
 the model of the attempt again (`benchfea.bench.tasks._base_model` with the generator seed of the
@@ -73,7 +73,7 @@ not changed and the two attempts stay quarantined.
 
 ## `not-representable` attempts with a common cause
 
-**PyNite stops with a division by zero on frames with crossing braces in second order (12
+**PyNite stops with a division by zero on frames with crossing braces in second order (8
 attempts with that error text, `braced_frame` and `pipe_rack`; one more with a failed refinement
 level).** A truss member with a load along its length (its self
 weight) is a pin-ended beam-column in the engine, and the translators subdivide it so that the

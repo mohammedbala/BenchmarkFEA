@@ -412,8 +412,9 @@ def test_user_supplied_database_is_read_and_converted(fixtures, tmp_path, monkey
     assert (hss.family, hss.dims, hss.Asy, hss.Asz) == ("box", {"H": 6.0, "B": 4.0, "t": 0.25}, 3.0, 2.0)
     pipe = shapes.lookup("TESTPIPE", "in")
     assert (pipe.family, pipe.dims, pipe.Asy) == ("pipe", {"D": 5.0, "t": 0.2}, 1.5)
-    angle = shapes.lookup("TESTL", "in")
-    assert (angle.family, angle.Asy, angle.Asz, angle.dims) == ("L", None, None, {})
+    with pytest.raises(shapes.ShapesDatabaseError) as e:                # single angle: refused, with the reason
+        shapes.lookup("TESTL", "in")
+    assert "principal axes" in str(e.value) and "properties" in e.value.hint
     with pytest.raises(shapes.ShapesDatabaseError) as e:
         shapes.lookup("W99X999", "in")
     assert "not in the shapes database" in str(e.value)
@@ -425,7 +426,7 @@ def test_database_with_unexpected_headers_is_refused(tmp_path, monkeypatch):
     monkeypatch.setenv("BENCHFEA_SHAPES_DB", str(path))
     with pytest.raises(shapes.ShapesDatabaseError) as e:
         shapes.lookup("X", "in")
-    assert "BENCHFEA_SHAPES_COLUMNS" in e.value.hint
+    assert "no header row" in str(e.value) and "header row kept" in e.value.hint
 
 
 # --------------------------------------------------------------------------- results stubs

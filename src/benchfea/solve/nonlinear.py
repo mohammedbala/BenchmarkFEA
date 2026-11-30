@@ -21,6 +21,7 @@ This module never reads the design-only data of the model.
 """
 from __future__ import annotations
 
+import contextlib
 import math
 from dataclasses import dataclass, field
 
@@ -36,7 +37,7 @@ from .loads import LoadSet, applied_resultant, combine
 from .refine import piece_stations, refine, split_loads
 from .system import Structure
 
-__all__ = ["NonlinearSolver", "CombinationRefused", "notional_forces", "tau_b", "needs_nonlinear",
+__all__ = ["NonlinearSolver", "CombinationRefused", "verdict_only", "notional_forces", "tau_b", "needs_nonlinear",
            "ONE_SIDED", "SUBDIVISION_START", "SUBDIVISION_MAX", "KH_TARGET", "KH_LIMIT", "SLACK_TOL"]
 
 ONE_SIDED = ("tensionOnly", "compressionOnly")
@@ -48,6 +49,25 @@ SLACK_TOL = 1.0e-9         # a member keeps its state while |strain| <= SLACK_TO
 BEYOND = "stability.beyond-critical-load"
 SLACK_MECHANISM = "stability.slack-mechanism"
 NOT_CONVERGED = "solve.not-converged"
+
+
+_FACTOR_WANTED = [True]
+
+
+@contextlib.contextmanager
+def verdict_only():
+    """Within this block a combination beyond its elastic critical load is refused WITHOUT the bisection
+    for its buckling factor (thirty-one assemblies of the tangent stiffness, most of the time of a refused
+    second-order analysis).  The refusal, its code and the distinction from a mechanism are the same; only
+    the factor in the message and in ``info`` is missing ("not computed", ``None``) and the note on
+    truss-type struts is not added.  For callers that need the verdict of many trial models and not the
+    message (the search for the reference design of a design task)."""
+    before = _FACTOR_WANTED[0]
+    _FACTOR_WANTED[0] = False
+    try:
+        yield
+    finally:
+        _FACTOR_WANTED[0] = before
 
 
 class CombinationRefused(Exception):
@@ -416,6 +436,8 @@ class NonlinearSolver:
 
         if not stable(0.0):
             return None
+        if not _FACTOR_WANTED[0]:
+            return float("nan")                              # refused all the same; the factor is not computed
         lo, hi = 0.0, 1.0
         for _ in range(30):
             mid = 0.5 * (lo + hi)
@@ -429,7 +451,10 @@ class NonlinearSolver:
         lam = self._critical_factor(combination, crit, slack)
         if lam is None and crit.cause is not None:
             raise crit.cause                                 # not a buckling problem: a mechanism
-        factor = "unknown" if lam is None else f"{lam:.4g}"
+        skipped = lam is not None and lam != lam             # verdict_only(): no bisection was made
+        if skipped:
+            lam = None
+        factor = "not computed" if skipped else ("unknown" if lam is None else f"{lam:.4g}")
         basis = ("the first-order axial forces" if crit.iteration <= 1
                  else f"the axial forces of second-order iteration {crit.iteration - 1}")
         msg = (f"combination {combination.id!r}: the load exceeds the elastic critical load ({crit.what}); "

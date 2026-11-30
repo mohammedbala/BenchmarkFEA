@@ -172,28 +172,32 @@ before; that is the point of the exercise.
 
 The benchmark's tasks are in [`data/tasks/`](data/DATA_CARD.md). A task of type "predict" names
 some results and asks for their values. The file
-[`examples/answers/te6bac428ea3e9b.answer.json`](examples/answers/te6bac428ea3e9b.answer.json) is
-an answer to one task of the training set; five of its six numbers were read from an analysis of
-the task's model and the sixth, `q6`, was given the wrong sign on purpose.
+[`examples/answers/t40cdf0b8ed6778.answer.json`](examples/answers/t40cdf0b8ed6778.answer.json) is
+an answer to one task of the training set; six of its seven numbers were read from an analysis and
+a design check of the task's model (`benchfea run`, `benchfea design`) and one, `q6`, was given the
+wrong sign on purpose.
 
 ```bash
-benchfea score examples/answers/te6bac428ea3e9b.answer.json --task data/tasks/train/te6bac428ea3e9b.task.json
+benchfea score examples/answers/t40cdf0b8ed6778.answer.json --task data/tasks/train/t40cdf0b8ed6778.task.json
 ```
 
 It prints (`...` stands for the lines of `q2` to `q5`, which look like that of `q1`):
 
 ```
-task te6bac428ea3e9b [predict, tool-allowed]: score 0.8333
-  5 of 6 quantities within tolerance; score 0.833
-  q1: credit 1.000 (relative error 4.528e-05; full credit up to 1%)
+task t40cdf0b8ed6778 [predict, tool-allowed]: score 0.8571
+  6 of 7 quantities within tolerance; score 0.857
+  q1: credit 1.000 (relative error 7.781e-05; full credit up to 1%)
   ...
   q6: credit 0.000 (relative error 2.000e+00; full credit up to 1%)
+  q7: credit 1.000 (relative error 8.292e-05; full credit up to 1%)
 ```
 
 The score is between 0 and 1. For this kind of task each quantity earns full credit up to 1 %
 error and none from 5 %; the score is the mean. The reference values are in the hidden file
-`data/answers/train/te6bac428ea3e9b.answers.json`, which an agent must not see. The other task
-types (diagnose what was changed, repair the model) and their scoring are in
+`data/answers/train/t40cdf0b8ed6778.answers.json`, which an agent must not see (`q7` is a design
+ratio: the task asks for one because the design results of its model are a verified reference).
+The other task types (diagnose what was changed, repair the model, design the member sizes) and
+their scoring are in
 [docs/BENCHMARK.md](docs/BENCHMARK.md).
 
 ## 7. How verification works, and what "verified" means
@@ -241,6 +245,8 @@ generated from actual runs:
 * Problem library: 173 problem(s) — 109 passed, 0 failed, 64 quarantined, 0 invalid.
 * Of the 109 passed problem(s), 74 have a model whose record is `verified` (every applicable tier passed, including the cross-check by two foreign solvers).
 * Model bank: 50 model(s) — 36 verified, 13 quarantined, 1 refused by the engine.
+* **Problems that need the AISC Shapes Database v16.0: 42** (the 32 problems of `aisc-commentary`, the 10 problems of `aisc-de`; each says so under "limits" in section 2.1). They name standard shapes and take their section properties at run time from the user's own copy of the database, which is not part of the repository; no value of it is stored here.
+* **The database was present for this report and all 42 were run** (32 passed, 10 quarantined, 0 failed or invalid). **A user without the database sees something else:** `benchfea verify --all` then reports these 42 as `NOT RUN` (neither passed nor failed, exit code unaffected) and the other 131 as here: 77 passed, 0 failed, 54 quarantined, 0 invalid, 42 not run. Nothing in sections 2 and 3 about those problems can be recomputed without the database; the model bank (section 4) and the tier-F registry (section 5) are read without it, but the registry entries marked as needing the database cannot be recomputed either.
 <!-- /from:VERIFICATION_REPORT -->
 
 "Passed" is not always the reproduction of a printed number: for some problems only the statement
@@ -270,17 +276,24 @@ Nothing below is in this repository.
 * **The AISC Shapes Database**, only if you want to name sections as standard shapes such as
   `W14X48`. Without it everything else works: give sections by their dimensions, as the
   examples do (a section given only by its properties can be analysed but not design-checked).
-  * Where to put it: `data/user/aisc-shapes-database-v16.0.xlsx` (or `.csv`), or set the environment
-    variable `BENCHFEA_SHAPES_DB` to the path of the file. An `.xlsx` file also needs
-    `pip install -e ".[shapes]"`.
-  * Expected format: the first row of the first worksheet (or of the CSV file) holds the column
-    names `AISC_Manual_Label` or `EDI_Std_Nomenclature`, `Type`, `A`, `d`, `bf`, `tw`, `tf`, `Ht`,
-    `B`, `tdes`, `OD`, `Ix`, `Zx`, `Sx`, `Iy`, `Zy`, `Sy`, `J`, `Cw` (and optionally `kdes`), with
-    lengths in inches. This layout is an assumption: the database could not be opened while the
-    reader was written. If your file differs, see [`data/user/README.md`](data/user/README.md).
-  * The database is published by AISC. Check its licence terms yourself before you pass it on to
-    anyone. Everything in `data/user/` except its README is ignored by Git, so the file is not
-    committed by accident.
+  * Which file: the **AISC Shapes Database v16.0**, the spreadsheet (`.xlsx`) as AISC publishes
+    it. You obtain it from AISC.
+  * Where to put it: `data/user/aisc-shapes-database-v16.0.xlsx`, or set the environment variable
+    `BENCHFEA_SHAPES_DB` to the path of the file. No extra package is needed to read it.
+  * What happens without it: a model that names a shape is refused, and the message says where to
+    put the file. The examples, the dataset and the tests do not need it. The tests that use the
+    file are skipped with the reason (the tests on the database itself and the AISC Design
+    Examples run from shape names), and 42 problems of the verification library that name AISC
+    shapes are reported as not run. One optional example needs the file:
+    [`examples/with-shapes-database/`](examples/with-shapes-database/README.md).
+  * How it is used: a named shape is analysed and design-checked with the values listed in the
+    file, and the design output names the database as their source. Which column becomes what,
+    which shape types are accepted, and how the file compares with the formulas of the engine:
+    [`docs/SHAPES_DATABASE.md`](docs/SHAPES_DATABASE.md).
+  * The database is published by AISC and is **not distributed with this repository**. The copy
+    read for this project contains a disclaimer and no statement that permits redistribution, so
+    none is assumed: check its terms yourself before you pass it on to anyone. Everything in
+    `data/user/` except its README is ignored by Git, so the file is not committed by accident.
 * **The AISC Steel Construction Manual and the AISC Design Examples** are not included. Some tests
   reproduce printed values of the Design Examples; the values are cited, the text is not copied.
 * **OpenSeesPy and PyNite** (optional) are needed for tier C. They are installed by
@@ -313,12 +326,17 @@ The tools an agent may call, the observation and the reward are described in
 ## The dataset
 
 <!-- from:DATA_CARD -->
-**748 verified tasks** from 263 verified cells of 528 (every family × every curve ball × seeds 0 and 4): 236 predict, 263 diagnose, 249 repair, 0 design; 348 train, 400 held-out.
+**962 verified tasks** from 292 verified cells of 528 (every family × every curve ball × seeds 0 and 4): 265 predict, 292 diagnose, 271 repair, 134 design; 445 train, 517 held-out.
 <!-- /from:DATA_CARD -->
 
-The tasks are in `data/tasks/`, the hidden references in `data/answers/`. How the dataset was
-built, what it contains, its known gaps (there is no design task) and how to rebuild it:
-[data/DATA_CARD.md](data/DATA_CARD.md). The models are synthetic; they are not real structures.
+The tasks are in `data/tasks/` — the only folder to hand to an agent; its manifest names no curve
+ball. The hidden references and the full manifest are in `data/answers/`. How the dataset was
+built, what it contains, its known gaps and how to rebuild it:
+[data/DATA_CARD.md](data/DATA_CARD.md). Three things to know before using it: the models are
+synthetic, not real structures; the design tasks and design ratios exist only for plane frames of
+wide-flange members, and the evidence behind them can be re-run only with the AISC Shapes Database
+(see above, "What you must supply yourself", and [LIMITS.md, section 5](LIMITS.md#5-benchmark));
+the dataset itself, its scoring and the environment need no database.
 
 ## Licence
 

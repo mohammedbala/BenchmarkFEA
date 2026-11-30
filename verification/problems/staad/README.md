@@ -56,8 +56,8 @@ Diagnoses with numbers: `quarantine.py`.
 
 | page | reason |
 |---|---|
-| 2D Portal Reactions Sidesway 2 | section taken from the program's shape table (W12X26), properties not printed on the page |
-| 2D Frame 2 Step P-Delta Displacement | sections from the shape table, self weight, a two-iteration P-Delta as "theory" |
+| 2D Portal Reactions Sidesway 2 | names an AISC shape (W12X26) without printing its properties, and does not state whether shear deformation is included or with which shear area; the result depends on it at the printed precision. Re-examined with the shapes database: see below |
+| 2D Frame 2 Step P-Delta Displacement | names AISC shapes without printing their properties; shear deformation and shear areas not stated; the "theory" value is a two-iteration P-Delta of a handbook that was not opened. Re-examined with the shapes database: see below |
 | Column Pushover Displacement | inelastic |
 | Axial Forces on a 3D Space Model | the labels of the result tables were lost in the saved page text (which value belongs to which member / reaction) |
 | 3D Frame Max Forces: largest moments about local y and z | depend on the vendor's local-axis convention for an inclined member, not stated on the page (the largest axial force of the same page IS used: `space-frame-three-members`) |
@@ -69,6 +69,42 @@ Diagnoses with numbers: `quarantine.py`.
 | 3x2 Plane Frame Moments | complete statement with 28 end moments from a hand method (differences to the program up to 2.2 % on the page); not transcribed in this pass |
 | Forces on a Propped Cantilever 1, Tee Shaped Cantilever, Hanging Bar Axial Stress, Reactions in a 2D Truss Model 1 and 2, Axial Force in a 2D Plane Frame 1, Roof Truss Axial Forces, Axial Force on a Cable | not examined in this pass |
 | V.04 plates and shells, V.05 solids, V.06 loading, V.08 dynamics, V.09 - V.11 design | outside the scope (frame statics, second order, buckling) |
+
+### The two pages that name AISC shapes, re-examined with the shapes database
+
+Until the AISC Shapes Database v16.0 was supplied (reference R13; never part of this repository), these two pages
+were excluded because their sections come from the program's shape table. With the database the named shapes can
+be given by name, so both pages were examined again. **Neither is added**: the page names the shapes, but not
+everything else is stated, and what is missing decides the result at the printed precision. The numbers below
+were computed with the engine on scratch models that name the shapes (database present); they are a diagnosis,
+no file of this directory holds them, and the program's own results are quoted for comparison only (they are
+never targets).
+
+* **2D Portal Reactions Sidesway 2** (one W12X26 for all members, fixed bases, 30 kip on the beam; printed
+  "theory" 69.40 kip ft for the largest member end moment, tolerance half a unit of the last digit = 0.005).
+  With the listed A and Ix and no shear deformation the moment is 69.55 kip ft (0.22 % above the printed value,
+  30 times its printed precision); with shear deformation and the engine's labelled shear area (A_sy = d t_w)
+  69.35; without axial deformation and without shear deformation 69.59. The page's program prints 69.44. The page
+  states neither whether shear deformation is included nor a shear area, and its "theory" value is a hand result
+  of the cited textbook (not opened) that none of these models reproduces. A problem "recomputed from the
+  published statement" would need a choice about shear deformation that the page does not make; its only printed
+  target would be quarantined. Excluded: the statement is incomplete.
+* **2D Frame 2 Step P-Delta Displacement** (ten-storey, three-bay frame, 14 named W shapes, self weight, storey
+  loads; printed "theory" 8.508 in for the roof displacement after two P-Delta iterations, program 8.65347 in).
+  With the listed properties the engine's second-order roof displacement is 7.73 in without shear deformation
+  and 8.650 in with shear deformation and the engine's labelled shear areas (first order: 7.28 in and 8.09 in);
+  the sum of the vertical reactions, 2194.60 kip, equals the program's printed sum, which is consistent with the listed areas being the
+  ones the program used for the self weight. The page does not state shear deformation or shear areas, on which
+  the result depends by 12 %; its "theory" value is a two-iteration approximation taken from a handbook that was
+  not opened, 1.7 % from the page's own program result; and this repository has no independent second-order
+  frame program from which reference values could be recomputed (`verification/derive/vendor_reference.py`
+  solves second order for single members only). Excluded for these three reasons, none of which the shapes
+  database removes.
+
+The second diagnosis points the same way as the one of `../aisc-de`: the program's printed result is reproduced
+(to 0.04 %) with shear deformation and shear areas d t_w, which the page does not state. For Sidesway 2 the
+program's value lies between the engine's values with and without shear deformation. Open question Q127 of
+[docs/OPEN_QUESTIONS.md](../../../docs/OPEN_QUESTIONS.md).
 
 ## How to read the index
 

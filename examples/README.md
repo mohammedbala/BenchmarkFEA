@@ -32,6 +32,12 @@ file is listed in [docs/INPUT_REFERENCE.md](../docs/INPUT_REFERENCE.md).
 
 Also in this directory:
 
+* `with-shapes-database/` — one optional model whose sections are given by standard shape name. It
+  needs the AISC Shapes Database, which you supply yourself
+  ([with-shapes-database/README.md](with-shapes-database/README.md)); it is not one of the five
+  examples above, has no stored results, and is refused with an explanatory message without the
+  database.
+
 * `answers/` — an answer file for one task of the benchmark's training set, used by the scoring
   example of the [README](../README.md#6-score-one-agent-answer). One of its six values has the
   wrong sign on purpose, so that the score shows what a sign slip costs.

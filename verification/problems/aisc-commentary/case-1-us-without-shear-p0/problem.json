@@ -6,11 +6,11 @@
   "work": "ANSI/AISC 360-22, Specification for Structural Steel Buildings (American Institute of Steel Construction), Commentary",
   "edition": "August 1, 2022",
   "pages": "p. 16.1-337 (text p. 16.1-336 to 16.1-337)",
-  "notes": "input data and targets read on the cited page; nothing of the source is reproduced. Section properties of the W14x48 are not given by the source and are not taken from any table: I_x is calibrated on the source's own P = 0 deflection without shear deformation of Case 2, the shear flexibility on the source's P = 0 deflections with and without shear deformation (see build_problems.py and README.md)",
+  "notes": "input data and targets read on the cited page; nothing of the source is reproduced. The source names the shape (W14x48 / W360x72) and gives no section property: the model names the shape and takes A and I_x from the user's copy of the AISC Shapes Database v16.0 at run time (no value of the database is stored here). Shear area and G are not stated by the source (see analysis and README.md)",
   "location": "Commentary Section C2.1, Fig. C-C2.2 (benchmark problem Case 1), US customary table, column P = 0, values in brackets"
  },
  "basis": "published",
- "analysis": "Case 1 of the source: simply supported beam-column (pin at the bottom, lateral roller at the loaded top) under a uniform transverse load of 0.200 kip/ft and the axial compression P; targets: moment and deflection at midspan. Axial load level P = 0 x 1 kip (load case P holds the unit axial load, the combination factor is the level). US customary table: E = 29,000 ksi, L = 28.0 ft = 336 in, I = 483.92 in^4 (calibrated, see source.notes), shear deformation excluded (the source's values in brackets). Member vertical along global Z, bending in the X-Z plane about local z (the section's Iz = Iy = I). Second-order analysis; the engine's member carries the exact stability functions, so one member is the exact solution of the second-order theory. The support idealisation is read from the source's sketch.",
+ "analysis": "Case 1 of the source: simply supported beam-column (pin at the bottom, lateral roller at the loaded top) under a uniform transverse load of 0.200 kip/ft and the axial compression P; targets: moment and deflection at midspan. Axial load level P = 0 x 1 kip (load case P holds the unit axial load, the combination factor is the level). US customary table: E = 29,000 ksi, L = 28.0 ft = 336 in, Section: W14X48 by name; A, I_x from the user's AISC Shapes Database v16.0 at run time. Shear deformation excluded (the source's values in brackets). Member vertical along global Z, bending in the X-Z plane about local z (the major axis of the shape); plane problem: uy, rx, rz of both nodes are held. Second-order analysis; the engine's member carries the exact stability functions, so one member is the exact solution of the second-order theory. The support idealisation is read from the source's sketch.",
  "targets": [
   {
    "extract": "memberStation",
@@ -40,5 +40,8 @@
   }
  ],
  "status": "active",
- "limitsNote": "Section properties are calibrated on the source's own P = 0 values (the source gives none): the problem verifies the second-order amplification, not section properties."
+ "requires": [
+  "shapes-database"
+ ],
+ "limitsNote": "Requires the user's AISC Shapes Database v16.0 (the source names the shape and gives no property); without it the problem is not run."
 }

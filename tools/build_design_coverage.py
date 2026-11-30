@@ -20,7 +20,21 @@ The registry maps every element of a design check's clause (an equation, a table
 It is derived by running the design tests with three hooks (nothing in the tests is changed):
 ``DesignCheck.__init__`` records every check a test creates, ``assert_printed`` records every value a
 test compares with a printed number, ``example`` records the examples a test reads.  A value is
-attributed to a check when it is the same float (relative 1e-12).  Only tests that PASS are counted.
+attributed to a check when it is the same float (relative 1e-12).  Only tests that PASS are counted (an
+expected failure, ``xfail``, earns nothing).
+
+THE USER'S SHAPES DATABASE.  Some Design Examples tests build the member from its standard shape name and
+therefore need the AISC Shapes Database v16.0, which each user supplies (data/user/README.md); they are
+the tests that use the fixture ``shapes_db`` and they are skipped without the database.  Every (b) entry
+records ``needsShapesDatabase``, and every item records ``bNeedsShapesDatabase`` (true: the item has no
+strength-level (b) entry that can be re-run without the database).
+
+* With the database: the registry is built / checked in full.
+* Without it: ``--check`` re-derives everything that does not need the database and compares that part
+  with the stored registry; the stored entries that need the database are reported as NOT recomputed and
+  do not fail the check.  Writing without the database keeps those stored entries as they are (their
+  test functions must still exist) and says so; only a run WITH the database can add, change or confirm
+  them.
 """
 from __future__ import annotations
 
@@ -44,7 +58,8 @@ class Trace:
         self.tests = {}
 
     def start(self, nodeid):
-        self.current = {"checks": [], "asserted": [], "examples": [], "read": set(), "readDetail": set()}
+        self.current = {"checks": [], "asserted": [], "examples": [], "read": set(), "readDetail": set(),
+                        "db": False}
         self.tests[nodeid] = self.current
 
     def stop(self, nodeid, passed):
@@ -68,9 +83,9 @@ def install_hooks():
         return orig_assert(value, printed, what)
 
     design_examples.assert_printed = assert_printed
-    from design_examples import part2, part3
+    from design_examples import endtoend, part2, part3
     sources = {}
-    for mod in (design_examples, part2, part3):
+    for mod in (design_examples, part2, part3, endtoend):
         mod.assert_printed = assert_printed
         data = mod._DATA
         for eid, ex in data["examples"].items():
@@ -112,9 +127,20 @@ def install_hooks():
     return sources, design_examples.SOURCE.get("document", "AISC Design Examples v16.0")
 
 
+DB_FIXTURE = "shapes_db"                      # tests/conftest.py: the tests that need the user's database
+
+
+def database_present() -> bool:
+    """The user's shapes database as the tests will find it (BENCHFEA_SHAPES_DB, else data/user/)."""
+    from benchfea import shapes
+    path = shapes.find_database()
+    return path is not None and path.is_file()
+
+
 class Plugin:
     def pytest_runtest_call(self, item):
         TRACE.start(item.nodeid)
+        TRACE.current["db"] = DB_FIXTURE in getattr(item, "fixturenames", ())
 
     def pytest_runtest_logreport(self, report):
         if report.when == "call":
@@ -153,10 +179,12 @@ def same(a, b):
 
 
 def build():
+    """-> (registry built from the tests that ran, True if the user's shapes database was present)."""
     import pytest
     sources, document = install_hooks()
     from benchfea.verify.tier_f import clause_items
 
+    with_db = database_present()
     files = sorted(str(p) for p in (ROOT / "tests").glob("test_design_*.py"))
     code = pytest.main(["-q", "-p", "no:cacheprovider", "--no-header", "-x", *files], plugins=[Plugin()])
     if code != 0:
@@ -166,13 +194,15 @@ def build():
     def entry(item):
         return items.setdefault(item, {"a": [], "aDetail": [], "b": []})
 
-    unmatched = 0
+    unmatched = {False: 0, True: 0}                   # by "the test needs the database"
     for nodeid, t in sorted(TRACE.tests.items()):
         test = nodeid.split("/")[-1] if "/" in nodeid else nodeid
         test = "tests/" + test.split("tests/")[-1]
         name = test.split("::")[-1]
         ok = [c for c in t["checks"] if c.status == "ok"]
         if name.startswith("test_hand_"):
+            if t["db"]:
+                raise SystemExit(f"{test}: a hand-calculation test must not need the shapes database")
             for c in ok:
                 # a check the engine merely produced in this test and the test never looked at earns nothing
                 key = "a" if id(c) in t["read"] else ("aDetail" if id(c) in t["readDetail"] else None)
@@ -203,15 +233,17 @@ def build():
                     if level == "strength" or it not in credit:
                         if credit.get(it, ("", ""))[0] != "strength":
                             credit[it] = (level, what)
-            unmatched += not hit
+            unmatched[t["db"]] += not hit
         for it, (level, what) in credit.items():
-            entry(it)["b"].append({"test": test, "level": level, "printed": what, "examples": examples})
+            entry(it)["b"].append({"test": test, "level": level, "printed": what, "examples": examples,
+                                   "needsShapesDatabase": t["db"]})
     for item, test, label, function in FUNCTION_LEVEL:
         for nodeid, t in sorted(TRACE.tests.items()):
             if nodeid.split("[")[0].endswith(test.split("tests/")[-1]) and any(w == label for _, w in t["asserted"]):
                 entry(item)["b"].append({"test": "tests/" + nodeid.split("tests/")[-1], "level": "function",
                                          "printed": label, "function": function,
-                                         "examples": [sources[k] for k in t["examples"]]})
+                                         "examples": [sources[k] for k in t["examples"]],
+                                         "needsShapesDatabase": t["db"]})
     passed_tests = {"tests/" + n.split("tests/")[-1] for n in TRACE.tests}
     function_a = []
     for item, test, function in FUNCTION_LEVEL_A:
@@ -222,7 +254,7 @@ def build():
     for e in items.values():
         e["aDetail"] = [t for t in e["aDetail"] if t not in e["a"]]
     registry = {
-        "format": "benchfea-design-coverage", "formatVersion": "1.0.0",
+        "format": "benchfea-design-coverage", "formatVersion": "1.1.0",
         "generatedBy": "tools/build_design_coverage.py (from tests/test_design_*.py; do not edit by hand)",
         "designExamples": document,
         "ruleA": "(a) lists the test_hand_* tests whose own code read the nominal / available strength or the "
@@ -235,27 +267,109 @@ def build():
                 "'strength' (a printed nominal / available strength, measured value or limit of a check that "
                 "cites the item) or 'function' (the engine's function for that equation reproduces the printed "
                 "value); (b) entries of level 'detail' only (an intermediate value) = partial",
-        "comparedValuesNotAttributedToACheck": unmatched,
+        "shapesDatabase": "a (b) entry with needsShapesDatabase = true comes from a test that builds the member "
+                          "from its standard shape name: it can be re-run only with the AISC Shapes Database v16.0, "
+                          "which each user supplies and which is not part of the repository (data/user/README.md); "
+                          "bNeedsShapesDatabase = true on an item: every strength-level (b) entry of the item is "
+                          "of that kind. No value of the database is stored here.",
+        "comparedValuesNotAttributedToACheck": unmatched[False] + unmatched[True],
+        "comparedValuesNotAttributedToACheckInTestsWithoutTheShapesDatabase": unmatched[False],
         "items": {k: items[k] for k in sorted(items)},
     }
+    return finish(registry), with_db
+
+
+def finish(registry):
+    """Canonical order of the (b) entries and the per-item database flag."""
+    for e in registry["items"].values():
+        e["b"].sort(key=lambda b: (b["test"], b["level"], b["printed"]))
+        full = [b for b in e["b"] if b["level"] in ("strength", "function")]
+        e["bNeedsShapesDatabase"] = bool(full) and all(b["needsShapesDatabase"] for b in full)
+    registry["items"] = {k: registry["items"][k] for k in sorted(registry["items"])}
     return registry
+
+
+def without_database(registry):
+    """The part of a registry that can be derived without the user's shapes database."""
+    out = json.loads(json.dumps(registry))
+    out.pop("comparedValuesNotAttributedToACheck", None)
+    for k in list(out["items"]):
+        e = out["items"][k]
+        e["b"] = [b for b in e["b"] if not b.get("needsShapesDatabase")]
+        if not (e["a"] or e["aDetail"] or e["b"]):
+            del out["items"][k]
+    return finish(out)
+
+
+def database_entries(registry):
+    return [(item, b) for item, e in registry["items"].items() for b in e["b"] if b.get("needsShapesDatabase")]
+
+
+def merge_stored_database_entries(fresh, stored):
+    """``fresh`` (built without the database) plus the stored entries that need it.  A stored entry whose
+    test function no longer exists is refused: only a run with the database can replace it."""
+    import ast
+    functions = {}
+    for item, b in database_entries(stored):
+        file, func = b["test"].split("::")
+        if file not in functions:
+            path = ROOT / file
+            tree = ast.parse(path.read_text(encoding="utf-8")) if path.is_file() else ast.Module([], [])
+            functions[file] = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+        if func.split("[")[0] not in functions[file]:
+            raise SystemExit(f"the stored registry credits {item} to {b['test']}, a test that needs the shapes "
+                             "database and no longer exists; rebuild the registry WITH the database")
+        fresh["items"].setdefault(item, {"a": [], "aDetail": [], "b": []})["b"].append(b)
+    fresh["comparedValuesNotAttributedToACheck"] = stored.get(
+        "comparedValuesNotAttributedToACheck", fresh["comparedValuesNotAttributedToACheck"])
+    order = list(stored) if stored else list(fresh)
+    fresh = {k: fresh[k] for k in sorted(fresh, key=lambda k: order.index(k) if k in order else len(order))}
+    return finish(fresh)
+
+
+def dump(registry) -> str:
+    return json.dumps(registry, indent=1, ensure_ascii=False) + "\n"
+
+
+def covered(registry) -> int:
+    return sum(1 for v in registry["items"].values()
+               if v["a"] and any(b["level"] in ("strength", "function") for b in v["b"]))
+
+
+NO_DATABASE = ("the AISC Shapes Database v16.0 is not present (data/user/README.md): the Design Examples tests that "
+               "build the member from its shape name were skipped")
 
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    registry = build()
-    text = json.dumps(registry, indent=1, ensure_ascii=False) + "\n"
+    registry, with_db = build()
+    stored = json.loads(OUT.read_text(encoding="utf-8")) if OUT.exists() else None
     if "--check" in argv:
-        if not OUT.exists() or OUT.read_text(encoding="utf-8") != text:
+        if stored is None:
+            print(f"{OUT} is missing: run tools/build_design_coverage.py")
+            return 1
+        if with_db:
+            if OUT.read_text(encoding="utf-8") != dump(registry):
+                print(f"{OUT} is out of date: run tools/build_design_coverage.py")
+                return 1
+            print(f"design coverage registry is up to date ({len(database_entries(registry))} entries recomputed "
+                  "with the user's shapes database)")
+            return 0
+        if dump(without_database(stored)) != dump(without_database(registry)):
             print(f"{OUT} is out of date: run tools/build_design_coverage.py")
             return 1
-        print("design coverage registry is up to date")
+        n = len(database_entries(stored))
+        print(f"design coverage registry is up to date for everything that does not need the shapes database; "
+              f"{NO_DATABASE}, so the {n} stored (b) entries that need it were NOT recomputed")
         return 0
-    OUT.write_text(text, encoding="utf-8")
+    if not with_db:
+        if stored is not None:
+            registry = merge_stored_database_entries(registry, stored)
+        print(f"NOTE: {NO_DATABASE}; the {len(database_entries(registry))} stored (b) entries that need it are kept "
+              "as stored (NOT recomputed)")
+    OUT.write_text(dump(registry), encoding="utf-8")
     n = len(registry["items"])
-    full = sum(1 for v in registry["items"].values()
-               if v["a"] and any(b["level"] in ("strength", "function") for b in v["b"]))
-    print(f"wrote {OUT}: {n} clause items, {full} with (a) and (b, strength) coverage; "
+    print(f"wrote {OUT}: {n} clause items, {covered(registry)} with (a) and (b, strength) coverage; "
           f"{registry['comparedValuesNotAttributedToACheck']} printed comparisons not attributed to a check")
     return 0
 

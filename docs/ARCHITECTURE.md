@@ -30,7 +30,7 @@ file (.json/.yaml) or dict
 | `benchfea.validate` | `validate(source) -> list[Problem]`, `check(source)` (raises `ModelInvalid`), `validate_schema`, `validate_semantics` |
 | `benchfea.geometry` | `local_triad(...)`, `member_geometry(...)`, `is_vertical`, `AXIS` |
 | `benchfea.sections` | `SectionProps`, `i_shape`, `box`, `pipe`, `rectangle`, `rectangle_torsion_constant`, `from_definition`, `check_dimensions` |
-| `benchfea.shapes` | reader of the user-supplied AISC Shapes Database (`lookup(name, length_unit) -> SectionProps`), `ShapesDatabaseError` with hint |
+| `benchfea.shapes` | reader of the user-supplied AISC Shapes Database v16.0 (`lookup(name, length_unit) -> SectionProps` with the listed values in `.tabulated`, `lookup_raw(name) -> ShapeRecord`, `database()`), `ShapesDatabaseError` with hint; see [SHAPES_DATABASE.md](SHAPES_DATABASE.md) |
 | `benchfea.designparams` | resolution of design variables (member > group > global > default) with provenance |
 | `benchfea.model` | dataclasses of the resolved model and `build_model(source) -> Model` |
 | `benchfea.results` | dataclasses `Results`, `CombinationResult`, `MemberResult`, `BucklingResult`, `Envelope`, `InvariantsReport`, `DesignResults`, `DesignMemberResult`, `DesignCheck` and the output-document writers |
@@ -42,11 +42,11 @@ file (.json/.yaml) or dict
 | `benchfea.verify` | verification pipeline: `verify_model(source, tiers=, design=, budget=) -> VerificationRecord` (`status` `verified` \| `quarantined` \| `refused`, per-tier `TierResult`), `verify_problem(dir)`, `verify_library()`, problem library loader (`verification/problems`), tier-F coverage registry, verification of a mechanism diagnosis, `verify.stations.station_statics / station_deflections` (the values at the result stations recomputed from the finished results without solver code, part of tier D); CLI `benchfea verify` — see [VERIFICATION.md](VERIFICATION.md) |
 | `benchfea.bench` | seeded model generators and measured difficulty: `generate(family, seed, difficulty, units=, vertical_axis=, features=) -> Generated(document, metadata)` (families `continuous_beam`, `portal_frame`, `multistorey_2d`, `multistorey_3d`, `braced_frame`, `pipe_rack`, `stair_frame`, `diaphragm_frame`), `difficulty(document) -> measured properties + level`, `feature_flags`, `tier_c_expected`; CLI `benchfea generate`; worked examples in `examples/` — see [DIFFICULTY.md](DIFFICULTY.md) |
 | `benchfea.bench.curveballs` | curve balls: `apply(document, name, seed, effect_class=None) -> Perturbed(document, record)` (named, seeded, deterministic changes whose effect is measured on analysis and design; `NotApplicable(reason)` when the model lacks the feature or no target is material), `available()`, `get(name) -> CurveBall`, `applicability(document)`, `ChangeRecord` (`changes` = JSON-pointer `Change(op, path, before, after, index)`, `entities`, `effect_class` `changes-analysis` \| `design-only` \| `creates-mechanism` \| `invalid-model`, measured `effect`, `reference`, `verification`; `apply(base)`, `revert(perturbed)`), `diff`, `apply_changes`, `invert_changes`, `evaluate`, `compare`, `THRESHOLDS`; CLI `benchfea perturb` (exit code 7: not applicable) — see [CURVEBALLS.md](CURVEBALLS.md) |
-| `benchfea.bench.tasks` | verified cases and tasks: `build_case(family, curve_ball, seed, difficulty, cache_dir=) -> dict` (`status` `verified` \| `unavailable`, `skips`: the logged attempts of the derivation chain `derived_seed`), `make_task(case, task_type, mode) -> (task, answers)` (public / hidden part; task types `predict` \| `diagnose` \| `repair` \| `design`, modes `tool-allowed` \| `no-solver`), `TaskUnavailable(reason, log)`, `task_types_for`, `describe(document)` (the intended design in words), `extract(quantity, results, design)`, `select_quantities`, `change_direction`, `reference_design` (documented deterministic search), `catalogue_for`, `design_document`, `model_weight`, `design_feasible` — see [BENCHMARK.md](BENCHMARK.md) |
+| `benchfea.bench.tasks` | verified cases and tasks: `build_case(family, curve_ball, seed, difficulty, cache_dir=) -> dict` (`status` `verified` \| `unavailable`, `skips`: the logged attempts of the derivation chain `derived_seed`), `make_task(case, task_type, mode) -> (task, answers)` (public / hidden part; task types `predict` \| `diagnose` \| `repair` \| `design`, modes `tool-allowed` \| `no-solver`), `TaskUnavailable(reason, log)`, `task_types_for`, `describe(document)` (the intended design in words), `extract(quantity, results, design)`, `select_quantities`, `change_direction`, `case_key` (what a case is a function of, including the digest `verify.coverage_digest()` of the clause items tier F counts as covered), `reference_design` (documented deterministic search; its trial verdicts use `solve.nonlinear.verdict_only` and can be kept in a cache file), `catalogue_for`, `design_document`, `model_weight`, `design_feasible` — see [BENCHMARK.md](BENCHMARK.md) |
 | `benchfea.bench.scoring` | `score_answer(task, answers, answer) -> {"score" in [0, 1], "valid", "reasons", "summary"}` (never raises for a bad answer; repairs and designs are re-solved through `verify_model`), `TOLERANCES`, `credit`, `relative_error`, `entity_match`, `reference_answer`; CLI `benchfea score ANSWER --task TASK [--answers FILE] [--json]` |
 | `benchfea.bench.env` | Gymnasium environment `BenchFEAEnv` (id `BenchFEA-v0`; needs the optional `gymnasium`): `reset(seed=, options={family, curve_ball, difficulty, task_type, mode, instance_seed})`, `step(action)` with tool calls `inspect` \| `edit` \| `run_analysis` \| `read_results` \| `submit` as JSON text, reward on `submit` only, truncation on the step budget; `run_episode(env, agent)`, `apply_edit`; CLI `benchfea bench run-agent`; agents in `examples/agents/` |
 | `benchfea.bench.splits` | train / held-out split: `is_held_out(family, curve_ball, seed)`, `split_of`, `combinations(split)`, `seeds(...)`; definition in the committed `splits.json` |
-| `benchfea.bench.dataset` | `plan(seeds=) -> cells`, `build(root, cells, workers=, cache_dir=) -> manifest` (writes `tasks/{train,heldout}`, `answers/{train,heldout}`, `tasks/manifest.json` with counts and the quarantine log), `load_task`, `load_answers`, `iter_tasks`; CLI `benchfea bench make-dataset`; the built dataset and its card are in `data/` |
+| `benchfea.bench.dataset` | `plan(seeds=) -> cells`, `build(root, cells, workers=, cache_dir=) -> manifest` (writes `tasks/{train,heldout}`, `answers/{train,heldout}`, the full manifest `answers/manifest.json` with counts, curve balls and the quarantine log, and the public `tasks/manifest.json` derived from it without anything of the hidden side), `load_task`, `load_answers`, `iter_tasks`, `load_manifest(root, full=)`, `public_manifest(manifest)`, `hidden_side_under_tasks(root)` (what under `tasks/` belongs to the hidden side; empty when the folder can be handed out); CLI `benchfea bench make-dataset`; the built dataset and its card are in `data/` |
 
 ## Input format decisions
 
@@ -397,9 +397,10 @@ combinations with `purpose == "strength"`.
 
 **Section → design view** (the input format has no field for how a shape is
 made, so the mapping follows what the section data says and is reported in the
-inputs/notes of every check): database W/M/S/HP → rolled I, h = d − 2·kdes
-(optional `kdes` column of the user's database; absent → web-dependent checks
-are `notChecked`); database HSS → rectangular / round HSS with `tdes`;
+inputs/notes of every check): database W/M/S/HP → rolled I with the values
+LISTED in the database (rts, ho, bf/2tf, h/tw, rx, ry, J, Cw, Zx, Sx, …; web
+depth h = (listed h/tw)·tw); database HSS → rectangular / round HSS with the
+listed `tdes`, flat widths and ratios ([SHAPES_DATABASE.md](SHAPES_DATABASE.md) 5);
 `type: I` with fillet radius r > 0 → rolled, h = d − 2tf − 2r; r = 0 →
 built-up welded, h = d − 2tf; `type: box` → built-up **box section** (clear
 widths, Table B4.1a Case 8), not an HSS; `type: pipe` → round HSS with t used
@@ -551,5 +552,7 @@ and (solver) `stability.mechanism`.
   every other mechanism is found by the solver (`stability.mechanism`).
 * `type: properties` sections carry no shape dimensions (design checks that
   need them must refuse).
-* The AISC Shapes Database reader's column names and units are unverified
-  assumptions (overridable); no AISC data is in the repository.
+* The AISC Shapes Database is read at run time from the user's own copy; no
+  AISC data is in the repository ([SHAPES_DATABASE.md](SHAPES_DATABASE.md)).
+  Single and double angles of the database are refused; channels and tees
+  give analysis properties only.

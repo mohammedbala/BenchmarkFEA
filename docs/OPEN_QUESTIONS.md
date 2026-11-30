@@ -19,7 +19,7 @@ Each entry gives: the question; **Where** it arises; what the software does **No
 **Change**. Source paths that begin with `design/`, `solve/`, `verify/`, `crosscheck/`, `bench/`, `oracle/` or
 `schema/`, and bare module names such as `shapes.py`, are under `src/benchfea/`; document names are under `docs/`.
 
-120 questions in 7 groups.
+131 questions in 8 groups. The numbers are labels, not an order: Q127 stands in group D, next to the other questions on published sources.
 
 ## Decisions needed
 
@@ -27,9 +27,9 @@ The most consequential first. Each line points to the full entry.
 
 1. **Q63** — The second-order rule of tier C. It decides whether second-order references exist and how loose "verified" is for them. A new rule was put in while this file was written; it needs confirmation.
 2. **Q64** — Printed-precision policy against hand-rounded textbook values: 18 McGuire/Gallagher/Ziemian problems are quarantined only for this.
-3. **Q67** — Tier F granularity and coverage: as it stands almost no generated model can have a verified design reference, so the benchmark has almost no design content.
+3. **Q67** — Tier F granularity and coverage: as it stands the generated models with a verified design reference are the plane frames of wide-flange members; no model of the three-dimensional families has one (Q126), so the design content of the benchmark is narrow. All of it rests on clause items whose Design Examples evidence can be re-run only with the shapes database (Q121, Q122).
 4. **Q69** — Whether problems recomputed from a published statement are tier A or tier B (30 problems).
-5. **Q70** — Whether the AISC Commentary problems, whose section properties are calibrated on the Commentary's own values, count.
+5. **Q127** — Whether the few listed values of a shape that a published problem names may be committed; until then 42 problems (AISC Commentary, Design Examples frame) run only for a user who has the shapes database (Q70, Q83).
 6. **Q71** — Whether the tableau solver becomes a required tier — the only protection against an input-interpretation error shared by all other routes.
 7. **Q1** — Slenderness limits: advisory (as now) or pass/fail.
 8. **Q2** — Notional loads without a storey concept: confirm or replace the per-node rule.
@@ -219,7 +219,7 @@ The text does not restrict LTB to major-axis bending; only a User Note says it d
 r_ts needs C_w; the User Note alternatives are advisory. Which is the reference when C_w is not tabulated? Eq. F2-2 and F2-3 meet only within about 0.1 % at L_b = L_r because of the printed coefficients.
 - **Where:** F2.2, Eq. F2-4 to F2-7.
 - **Now:** r_ts from Eq. F2-7 with the section's C_w (for a parametric I-shape the thin-wall formula), or the tabulated r_ts when given. No smoothing at L_r.
-- **Change:** LTB capacities by a fraction of a percent; tier-F coverage of Eq. F2-7.
+- **Change:** LTB capacities by a fraction of a percent. Tier-F coverage of Eq. F2-7 now exists, through Design Examples F.1-2B and F.1-3B run with the user-supplied shapes database (Q121, Q122); the design references of the committed dataset depend on it.
 
 **Q30. F3.2 for rolled shapes.**
 Eq. F3-2 uses k_c although the rolled-flange limit of Table B4.1b has none; the strength steps slightly at the slender limit.
@@ -454,12 +454,12 @@ The data set stores doubles and displays three or two decimals. Is the displayed
 **Q67. Tier F: what must be covered, and at what granularity?**
 (a) Should classification cases and advisory checks (slenderness, torsion screening) block a design reference? (b) Should a `notChecked` item with zero demand block, or only limit states with a demand ("used" = utilisation above 10⁻⁹, as implemented)? (c) A reproduced strength credits every clause item of its check, including classification cases reached with ratios the test invented. (d) Side (a) is recognised by a test naming convention. (e) Is coverage per equation the right unit, or per limit state and shape?
 - **Where:** VERIFICATION.md 2 (tier F), 7; `verify/tier_f.py`; `tools/build_design_coverage.py`.
-- **Now:** As in (b) and (c); 61 of the 80 items of the registry are fully covered; not fully covered are E4-1/E4-2, E7-7, F2-7, F3-2 and Section F3.1, F6-2 to F6-4, F7-5, F7-6, F8-2 to F8-4, G2-3, G2-10, G2-11, Table B4.1a Case 8 and Table B4.1b Case 21. Sections L1/L2 (deflection limits) are covered.
-- **Change:** Whether most generated models can have a verified design reference; today almost none can, so design tasks are nearly absent from the benchmark.
+- **Now:** As in (b) and (c); 65 of the 80 items of the registry are fully covered; not fully covered are E4-1/E4-2, E7-7, F3-2, F6-3, F6-4, F7-5, F7-6, F8-2 to F8-4, G2-10, G2-11, Table B4.1a Case 8 and Table B4.1b Case 21. The torsion screening record (an engine rule, with a nonzero value) blocks, as every used check does; it is not credited (see Q126). Sections L1/L2 (deflection limits) are covered.
+- **Change:** Whether most generated models can have a verified design reference. With Eq. F2-7 and Section F3.1 covered, models whose only gap was one of those now can (VERIFICATION.md 2). The committed dataset was rebuilt on this registry: it holds 134 design tasks and 434 tasks that use design results, all on continuous beams, portal frames, plane multi-storey frames, braced frames and a few stair frames; 84 attempts and the design task of 130 verified cells remain blocked by tier F (data card, "Quarantine log").
 
 **Q68. How are the tier-F gaps to be closed?**
 Several limit states have no Design Example that prints a comparable strength (torsional buckling strength, slender flanges, box cases, round local buckling). Is a hand calculation alone enough for those, or must an opened source supply printed values?
-- **Where:** `verify/design_coverage.json`; REFERENCES.md 2.1 (Manual, Shapes Database).
+- **Where:** `verify/design_coverage.json`; REFERENCES.md 2.1 (Manual) and R13 (Shapes Database).
 - **Now:** Both kinds are required; such items stay uncovered.
 - **Change:** The same as the previous question.
 
@@ -469,11 +469,11 @@ For the vendor problems and five textbook problems the targets are computed in t
 - **Now:** Tier B, basis `recomputed-from-published-statement`, counted separately in the report; the documents say they are evidence of the same kind as tier A.
 - **Change:** Relabelling 30 problems to tier A; the headline count of "published problems reproduced".
 
-**Q70. The calibrated AISC Commentary problems.**
-The Commentary gives no section properties for its benchmark member, so I and the shear flexibility are calibrated on the Commentary's own zero-axial-load values. Should these 32 problems count at all, and do the 16 with-shear problems count given that the Commentary's tolerance is wider than the whole shear effect?
+**Q70. The AISC Commentary problems: what they count for.**
+The Commentary names its benchmark member (W14x48) and gives no section property. The 32 problems now name the shape and take A and I_x from the user's AISC Shapes Database at run time; nothing is calibrated on the Commentary's own values any more, and all 64 targets are within the Commentary's tolerance (largest differences 0.24 % on a moment, 0.40 % on a deflection). Two things remain for the owner: (a) the 16 with-shear problems are met by the same model without shear deformation, because the Commentary's tolerance (3 % and 5 %) is wider than the whole shear effect — do they count? (b) the problems are *not run* without the database (Q127), so a user without it sees 32 fewer problems.
 - **Where:** `verification/problems/aisc-commentary/README.md`.
-- **Now:** Counted as active tier-B problems; six targets are marked "reproduced by construction"; each with-shear problem states that it does not test shear deformation.
-- **Change:** 32 problems; with a sourced section table they would become real tests.
+- **Now:** Counted as active tier-B problems when the database is present; each with-shear problem states that it does not test shear deformation. Without the database: not run, neither passed nor failed.
+- **Change:** (a) 16 problems. (b) see Q127.
 
 **Q71. Should the tableau solver be a required tier?**
 It is the only solver that reads the raw input file itself; every other route takes the model as resolved by `benchfea.model`. It is by the same author as the engine.
@@ -548,14 +548,14 @@ Questions the opened sources leave open. Until answered, the affected problems a
 **Q82. AISC Commentary C2.1: section properties and method of the benchmark solution.**
 Which I_x, area, shear area and shear modulus were used for the benchmark member; is the reference solution closed form or computed, and with which shear formulation? The support idealisation of Case 1 is read from a sketch.
 - **Where:** Commentary C2.1, p. 16.1-337.
-- **Now:** Properties calibrated on the Commentary's own values (Q70).
-- **Change:** The 32 Commentary problems become independent tests.
+- **Now:** A and I_x: the listed values of the AISC Shapes Database v16.0 for the named shape (they give the Commentary's zero-axial-load values within 0.22 %). Shear area: not in the database and not stated; the engine's labelled A_sy = d·t_w is used for the with-shear problems. G: the Specification's 11,200 ksi (77 200 MPa), which the Commentary does not state for this problem.
+- **Change:** Nothing measurable at the Commentary's tolerance; the with-shear deflections move by a few tenths of a percent with another shear area.
 
 **Q83. AISC Design Examples C.1A–C: the analysis model behind the figures.**
-Which shear areas and beam area did the software use; does it include shear deformation; how are the leaning column and its link modelled?
-- **Where:** Design Examples v16.0, pp. C-2 to C-17.
-- **Now:** All ten problems quarantined: the model buildable from the stated data is 1.8–2.2 % stiffer in drift. A parameter study shows web-sized shear areas would reproduce the prints; those trial values are in no model.
-- **Change:** Ten problems could be rebuilt.
+Does the software behind the figures include shear deformation, and with which shear areas; why is its second-order amplification smaller than the engine's; how are the leaning column and its link modelled?
+- **Where:** Design Examples v16.0, pp. C-2 to C-17; `verification/problems/aisc-de/README.md`, `diagnosis_shear.py`.
+- **Now:** All ten problems quarantined. The shapes are given by name (properties from the shapes database at run time); the model as the source states it, without shear deformation, misses 4 or 5 of 7 printed targets in every problem (first-order drift 1.8–2.2 % too small). Diagnosis only, in no model: with shear deformation and the engine's shear area d·t_w, all 42 printed numbers of the six first-order problems are reproduced at printed precision; the four second-order problems are still missed (drift 2.5–3.9 % too large), cause not established.
+- **Change:** If the owner accepts that the source's software includes shear deformation with A_sy = d·t_w, six first-order problems could be rebuilt with it and would pass; the four second-order problems stay quarantined either way.
 
 **Q84. Ziemian frame 3: first-order mismatch.**
 First-order displacements differ by up to 1.4·10⁻³ with alternating sign between column lines, although the critical load ratio reproduces to 6.5·10⁻⁶. Are the loads of the published runs the ones listed?
@@ -635,17 +635,23 @@ No revision date is printed beyond "Version 16.0"; one example cites an equation
 - **Now:** The Specification's numbering is cited.
 - **Change:** Nothing unless an erratum changes a printed value.
 
-**Q97. AISC Shapes Database: column names and units.**
-The reader's header names, the rule for duplicated headers and the length unit are assumptions; the database could not be opened.
-- **Where:** `shapes.py`.
-- **Now:** Overridable assumptions, stated in the module and in LIMITS.md 3.6. Only the design fillet dimension is read for the web depth; tabulated width-to-thickness ratios are not read.
-- **Change:** Whether `type: standard` sections can be trusted without a manual check.
+**Q97. AISC Shapes Database: what the file leaves open.**
+The database (v16.0) was supplied by the project owner and has been read; column names, the two unit blocks and the units are no longer assumptions (SHAPES_DATABASE.md). What the file itself leaves open: (a) **Terms.** The `Readme` sheet has a disclaimer and no statement on copying; the terms under which AISC distributes the file were not seen. (b) **Identity.** The supplied copy was last saved in October 2026 according to its own properties; whether it is the file AISC distributes is unknown. (c) **h/t_w of M, S and HP shapes.** The listed ratio is (d − 2·k_des)/t_w within rounding for every W-shape but not for most M, S and HP shapes; the `Readme` sheet does not say how it is built. (d) **D/t.** The `Readme` sheet's note on this column names the inside diameter; the listed numbers are (outside diameter)/t_des within rounding on nearly all rows and never (inside diameter)/t_des. (e) **Pipes and a few radii of gyration.** Some listed values disagree with a formula of other listed values by more than rounding (pipes: radius of gyration, section modulus, design thickness; I-shapes: a few radii). (f) **Shapes with sloped flanges** (the M-shapes the file marks, and possibly S-shapes, about which the file says nothing) are checked as I-shapes with the listed properties; AISC 360-22 gives no separate rule that this project has read. (g) **Single angles** are refused because the listed inertias are about the geometric axes; **double angles** because no J is listed.
+- **Where:** `shapes.py`; `design/section.py`; SHAPES_DATABASE.md 1, 5, 6; `verification/shapes_database_evidence.json`.
+- **Now:** (a) not redistributed; each user obtains the file. (b) the SHA-256 of the copy read is stored; tests that compare with stored counts are skipped for another copy. (c), (d), (e) the listed value is used as listed, with the database named as its source; the rows outside rounding are counted in the stored summary, not hidden. (f) checked as I-shapes. (g) refused with the reason.
+- **Change:** (a) whether the file, or values from it, may ever be distributed with the project. (c) web classification and shear of M, S, HP shapes by up to the difference shown in SHAPES_DATABASE.md 6. (d), (e) wall classification and slenderness of a few pipes. (f) whether M and S shapes should be design-checked at all. (g) whether angles become available by name.
 
 **Q98. Parts of opened sources not yet used.**
 STAAD: about nine pages not transcribed (one with 28 end moments of a hand method); ANSYS: the remaining pages; Design Examples: E.5–E.8, E.13, E.14, F.10–F.13 read from the index only.
 - **Where:** READMEs under `verification/problems/`.
 - **Now:** Listed as not examined.
 - **Change:** More problems and tier-F coverage.
+
+**Q127. Verification problems that name a shape: values in the repository, or the database at run time?**
+A published problem that names an AISC shape and prints no properties needs a handful of listed values (two to four numbers per shape). The terms of the Shapes Database were not seen (Q97 a), so no value is committed: such a problem holds `model.template.json`, an input file that names the shape, the engine completes it from the user's database when the problem is run, and without the database the problem is reported as *not run* — neither passed nor failed. May the few values of a named shape be committed as the problem's data instead? A second question, raised by the Design Examples frame and by one re-examined vendor page together: the printed first-order results of the Design Examples' software and the vendor program's printed result agree with shear deformation at A_sy = d·t_w, and neither source says so — may that be taken as the model of such a source?
+- **Where:** `verify/problems.py` (`model.template.json`, outcome `not-run`); `verification/problems/aisc-commentary/`, `aisc-de/`; `verification/problems/staad/README.md` ("re-examined with the shapes database").
+- **Now:** 42 problems need the database at run time (32 Commentary, 10 Design Examples). The two STAAD pages that name AISC shapes stay excluded: shear deformation and shear areas are not stated on the pages and decide the result at the printed precision. A program's own results are never targets.
+- **Change:** With values committed, the 42 problems would run for every user and in continuous integration. With the shear-area reading accepted, six Design Examples problems and possibly one STAAD page could be added.
 
 ## E. Benchmark design
 
@@ -660,7 +666,7 @@ A design-variable curve ball changes no analysis result. Its *diagnose* answer i
 **Q100. Second order in generated models.**
 Second order is drawn by default at levels 3–5, and with the earlier tier-C rule nearly all such models were quarantined. Should it be default-off until Q63 is settled?
 - **Where:** `bench/generate.py`; DIFFICULTY.md.
-- **Now:** Default on. With the present tier-C rule (Q63) 249 of the 748 tasks of the dataset in `data/` are on second-order models.
+- **Now:** Default on. With the present tier-C rule (Q63) 342 of the 962 tasks of the dataset in `data/` are on second-order models.
 - **Change:** Composition of the dataset.
 
 **Q101. Base models shared between train and held-out.**
@@ -694,7 +700,7 @@ It is rigorous but takes seconds to minutes per candidate.
 - **Change:** Convenience against the risk of an unverified reference outside the builder.
 
 **Q106. Scoring rules introduced by the implementation.**
-(a) A mechanism claimed for a stable model halves the diagnose score. (b) A correct repair that the pipeline cannot verify scores 0. (c) Tolerances: predict 1 % full / 5 % zero with tools, 5 % / 25 % without; repair 2 % / 10 %. (d) Diagnose weights. (e) Only quantities moved by at least 15 % are asked for in a repair.
+(a) A mechanism claimed for a stable model halves the diagnose score. (b) A correct repair that the pipeline cannot verify scores 0. (c) Tolerances: predict 1 % full / 5 % zero with tools, 5 % / 25 % without; repair 2 % / 10 %. (d) Diagnose weights. (e) Only quantities moved by at least 15 % are asked for in a repair; since design results became verified references the same rule applies to the design ratio of a repair, and a design-only change that moves no governing ratio by 15 % has no repair task (7 cells of the committed dataset).
 - **Where:** BENCHMARK.md 4; `bench/scoring.py`.
 - **Now:** As listed.
 - **Change:** Scores; none of the references.
@@ -706,7 +712,7 @@ Under which licence are the code and the generated dataset published? The Ziemia
 - **Change:** Whether, and on which terms, anyone else may use the engine and the benchmark. Another licence means replacing the file and the four places that name it.
 
 **Q108. Dataset in the repository.**
-24 MB of JSON, built from seeds 0 and 4 only, so each train pair has one seed. Keep it in the repository, compact it, or build more seeds (about an hour each)?
+34 MB of JSON in 2888 files, built from seeds 0 and 4 only, so each train pair has one seed. Keep it in the repository, compact it, or build more seeds (hours each on four cores: the search for the reference design of a design task on a large second-order frame takes many minutes)?
 - **Where:** `data/`.
 - **Now:** As built.
 - **Change:** Repository size; statistical weight of scores.
@@ -730,10 +736,10 @@ Three seeds of one family raised an invalid-model error (an empty design group) 
 - **Change:** A rebuild changes which base models are used.
 
 **Q112. Numbers in the documents after a rebuild.**
-The dataset tables of BENCHMARK.md and the data card were written by a one-off script and must be refreshed by hand.
-- **Where:** BENCHMARK.md 8.
-- **Now:** Stale after any rebuild.
-- **Change:** A tool or a test that regenerates them.
+The dataset tables of BENCHMARK.md and the data card are generated (`tools/build_dataset_docs.py`, with a `--check` that the test suite runs). Numbers of the dataset quoted in other documents (LIMITS.md 4.3 and 5, REQUIREMENTS_TRACE.md, this file) are still written by hand.
+- **Where:** BENCHMARK.md 8; LIMITS.md 5.
+- **Now:** The generated blocks cannot go stale unnoticed; the hand-written quotations were updated at the last rebuild and can.
+- **Change:** Whether those quotations should be generated too, or removed.
 
 ## F. Input and output format
 
@@ -776,10 +782,10 @@ Keys were added to the results and design documents (`constraintForces`, `nodalE
 - **Change:** Scripts that rely on them.
 
 **Q119. What the shapes reader takes from the database.**
-Should it also read tabulated width-to-thickness ratios, r_ts and h_o?
-- **Where:** `shapes.py`.
-- **Now:** Only the columns listed in the module, and the design fillet dimension if present.
-- **Change:** Agreement with the Design Examples for database shapes.
+Should a section given by shape name be checked with the listed values (width-to-thickness ratios, r_ts, h_o, radii of gyration, J, C_w, moduli) or with values computed from its dimensions?
+- **Where:** `shapes.py`; `design/section.py` (`_from_database_shape`).
+- **Now:** The listed values, as the AISC Design Examples do, each reported with the database as its source; the web depth is (listed h/t_w)·t_w. A property replaced by `overrides` is used instead and the listed values derived from it (r_x, r_y, r_ts) are dropped. Shear areas are not listed: simple definitions, reported as defaults. Confirm.
+- **Change:** Design results of named shapes in the third significant digit (and more for the rows of Q97 (c) to (e)).
 
 ## G. Packaging and continuous integration
 
@@ -788,3 +794,66 @@ Should it also read tabulated width-to-thickness ratios, r_ts and h_o?
 - **Where:** `tests/test_verify_stations.py`; `tools/audit_dataset.py`; `tools/compare_dataset_sample.py`; `.github/workflows/ci.yml`.
 - **Now:** The test is unchanged and nothing is skipped: the Python 3.11 job of the continuous integration fails on this one test. `tools/compare_dataset_sample.py` counts a file that differs only in the recorded versions separately, and the weekly workflow installs the recorded versions before it compares bytes.
 - **Change:** Either the exact comparison is required only where the installed versions are those recorded in the manifest (and a stated round-off tolerance applies elsewhere), or Python 3.11 is supported for the engine but not for reproducing the dataset. Whether the continuous integration is green on Python 3.11.
+
+## H. Tier F and the dataset after the shapes database was supplied
+
+**Q121. May (b) evidence rest on tests that only somebody with the shapes database can re-run?**
+Eq. F2-7, Section F3.1, Eq. F6-2 and Eq. G2-3 are covered only by Design Examples tests that build the member from its shape name (`tests/test_design_endtoend.py`). The registry is stored, so the tier needs no database; but a person or a continuous-integration run without the database cannot recompute those four entries (`build_design_coverage.py --check` says so and passes).
+- **Where:** `tools/build_design_coverage.py`; `verify/tier_f.py`; VERIFICATION.md 2.
+- **Now:** Accepted, marked per entry and per item (`needsShapesDatabase`, `bNeedsShapesDatabase`) and named in every tier-F record that uses such an item.
+- **Change:** If not accepted, these four items are uncovered again and the models that use lateral-torsional buckling of I-shapes lose their design reference.
+
+**Q122. Is Eq. F2-7 fairly credited by a named shape whose listed r_ts is switched off?**
+With a named shape the engine uses the listed r_ts and does not cite Eq. F2-7. The crediting test repeats the listed C_w as an override, after which the engine computes r_ts from the listed I_y, C_w, S_x by Eq. F2-7 and reproduces the printed r_ts, L_r, F_cr and strengths of Examples F.1-2B and F.1-3B. The rule as written is met (a check that cites the item reproduces a printed strength). The same examples with a fully parametric section of the listed dimensions: F.1-2B is inside the policy, F.1-3B is outside it in one value (M_n/Ω, −1.05 %; expected failure with diagnosis: the thin-wall J).
+- **Where:** `tests/test_design_endtoend.py`; VERIFICATION.md 2.
+- **Now:** Credited; the parametric result is reported next to it and not hidden.
+- **Change:** Whether generated models with lateral-torsional buckling can have a verified design reference; whether "verified" should also require the parametric section properties to be within a stated distance of a rolled shape (today it does not: the model's section is the parametric one).
+
+**Q123. Two credits that the neighbouring limit state would also meet within 1 %.**
+Example H.1B prints Manual table strengths of a W14×99 (M_cx = 642 / 427 kip-ft, M_cy = 311 / 207 kip-ft). The engine's governing checks (LTB of a shape with noncompact flanges, Section F3.1; minor-axis flange local buckling, Eq. F6-2) reproduce them to the three printed figures; flange local buckling alone (about 0.6 % higher) and minor-axis yielding alone (about 0.7 % higher) are also inside the 1 % policy.
+- **Where:** `test_h1b_w14x99_compression_and_biaxial_flexure`.
+- **Now:** Credited under the rule; the tests add the three-figure agreement as an extra condition. The Manual, whose table the numbers come from, was not opened.
+- **Measured in the last audit:** the W14×99 lies 1.3 % of the way from λ_p to λ_r, so the example exercises Eq. F6-2 next to its compact end only. With the coefficient 0.70 of Eq. F6-2 replaced by 0.60 in a scratch copy, the crediting test still passed; only the hand calculation (`test_hand_f6_minor_axis`) failed. The (b) entry of Eq. F6-2 therefore shows that the branch is taken and gives the printed strength for this shape; it would not detect an error in the slope term of the equation. The same corruption test on Eq. F2-7, on the path with the listed r_ts and on Eq. G2-3 made the crediting tests fail.
+- **Change:** Coverage of Section F3.1 (59 blocked checks in the last dataset build) and Eq. F6-2.
+
+**Q124. Example F.6: compact or noncompact flange?**
+The title of Example F.6 calls the flanges of the HSS3½×3½×1/8 compact. With the b/t listed for the shape in the supplied database the ratio is just above 1.12 sqrt(E/F_y), so the engine applies Eq. F7-2 (0.5 % below F_y Z). The printed Manual table value (7.20 / 4.79 kip-ft) agrees with both within the policy and cannot decide.
+- **Where:** `test_f6_square_hss_manual_table_value`; data file note.
+- **Now:** The engine follows the listed ratio; the governing strength is compared; nothing is special-cased.
+- **Change:** Nothing in the registry (Eq. F7-1 and F7-2 are covered by other examples).
+
+**Q125. Example F.8A: the Manual table value of a slender-flange HSS.**
+Example F.8A prints 46.3 / 30.8 kip-ft (Manual Table 3-13) for the HSS8×8×3/16; Example F.8B computes 45.4 / 30.2 kip-ft with a simplified effective section modulus and says why it is lower. The engine uses the method of F.8B and is 2 % below the table value.
+- **Where:** `test_f8a_manual_table_strength` (expected failure, strict); `f_flexure.py` (effective section modulus).
+- **Now:** Reported as an expected failure with this diagnosis; the tolerance is unchanged; the table's method is unknown (Manual not opened).
+- **Change:** Whether the effective section modulus should include the shift of the neutral axis; flexural strength of slender-flange HSS by about 2 %.
+
+**Q126. The torsion screening record blocks design references.**
+The record is the engine's rule, not Specification text, so tier F cannot credit it. Options: implement Section H3 with hand calculations and reproductions of Examples H.5A to H.6; or decide that an advisory record does not count as "used".
+- **Where:** `h_combined.py` (screening); `verify/tier_f.py`; Q67 (a).
+- **Now:** It blocks. Nothing was changed.
+- **Change:** Design references of space-frame models with small torsional moments. In the committed dataset Section H3 / the screening record is named by 64 of the 84 attempts that tier F quarantined and by 110 of the 130 verified cells whose design task is not served; no model of the families `multistorey_3d`, `pipe_rack` and `diaphragm_frame` has a verified design reference.
+
+**Q128. What a rebuild of the dataset must change: the key of a case.**
+Whether design results are a verified reference depends on which clause items the tier-F registry covers. When Eq. F2-7 and three other items gained coverage, the tasks of existing cases changed (a design ratio in predict and repair tasks, design-only cases, design tasks). Two ways to give the changed tasks new ids were open: raise `TASK_VERSION`, which also seeds the generator chain and so redraws every base model; or add to the key a digest of the set of covered items, which leaves the base models as they were.
+- **Where:** `bench/tasks.py` (`case_key`, `derived_seed`); `verify/tier_f.py` (`coverage_digest`); BENCHMARK.md 1.
+- **Now:** The digest is part of the key (`versions.designCoverage`); `TASK_VERSION` and `GENERATOR_VERSION` were not raised, so the base models are those of the previous build and every task id is new. The wording of one note of the change record was changed without raising `CURVEBALL_VERSION` (which seeds the curve-ball draws); its comment now says that a note is not a reason to raise it.
+- **Change:** With a raised version every model would be drawn anew and the written diagnoses of the quarantine log would have to be redone.
+
+**Q129. Is a design benchmark on parametric sections, with evidence that needs the shapes database, what was wanted?**
+The committed dataset now holds design tasks and design-ratio quantities. (a) Every one of them rests on Eq. F2-7, Section F3.1 or Eq. F6-2, whose Design Examples tests can be re-run only with the user-supplied database (Q121, Q122). (b) The models have parametric sections: tier F covers the Specification equations, not the engine's property formulas (thin-wall J and C_w), so a reference is the strength of the section as defined, not of a rolled shape. (c) The design content is confined to plane frames of wide-flange members (Q126).
+- **Where:** data card ("Design results", "Known biases and gaps"); LIMITS.md 4.3, 5; BENCHMARK.md 9.
+- **Now:** Served, with (a) to (c) stated on the data card and in LIMITS.md.
+- **Change:** If the owner does not accept (a) or (b), the four items lose their credit, the digest of Q128 changes and the dataset has to be rebuilt without that design content.
+
+**Q130. What the search of `data/tasks/` cannot rule out.**
+The public manifest names no curve ball, and a test searches every file under `data/tasks/` for the curve-ball name and pieces of the change record of its own task. Left open: the tasks of one cell share one model (an agent that sees a predict and a diagnose task of the same model learns nothing new, but can tell they belong together); the split of a task says whether its pair is a published held-out combination; the generators are public, so instances can be regenerated.
+- **Where:** `bench/dataset.py` (`public_manifest`, `hidden_side_under_tasks`); data card, "Other limits of the tasks".
+- **Now:** As described; the environment shows none of the manifests.
+- **Change:** Whether tasks of one cell should be served to different agents only, or the model files perturbed per task (which the verification would have to follow).
+
+**Q131. Results computed with values of the shapes database in committed, generated documents.**
+No value of the database is in the repository; a search of every tracked file for the Readme text and for clusters of the listed numbers of a row found only values that the AISC Design Examples, the Ziemian data set, the textbook or the vendor pages print for their own examples. But `docs/VERIFICATION_REPORT.md` is generated with the database present and prints the engine's results for the 42 problems that name a shape (deflections and moments of the W14×48 of the Commentary problems, and of the frame of Examples C.1A to C.1C). A result is not a listed value, yet a listed value can in principle be worked back from one (the moment of inertia of the W14×48 from a first-order deflection; the Commentary's own table gives the same number to three figures).
+- **Where:** `tools/build_verification_report.py`; `docs/VERIFICATION_REPORT.md`, the sections of `aisc-commentary` and `aisc-de`; README.md (the summary block copied from the report).
+- **Now:** The report is committed as generated with the database present, and says so. Nothing else that is generated depends on the database (the dataset, the coverage registry and the evidence summary hold no result computed from it other than counts, relative differences and test names).
+- **Change:** If the owner reads "anything copied from it" to include such results, the committed report must be generated without the database (the 42 problems then appear as not run and the counts read 77 passed, 54 quarantined, 42 not run).

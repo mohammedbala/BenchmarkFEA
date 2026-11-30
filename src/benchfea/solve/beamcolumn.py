@@ -218,6 +218,16 @@ class BeamColumn:
     def is_truss(self) -> bool:
         return self.type in TRUSS_TYPES
 
+    @property
+    def k_end_i(self) -> tuple:
+        """Connection stiffnesses at end i, as ``element.MemberElement.k_end_i`` (the mechanism diagnosis
+        reads them when the tangent stiffness of a second-order iterate is singular)."""
+        return tuple(float(k) for k in self.kk[:6])
+
+    @property
+    def k_end_j(self) -> tuple:
+        return tuple(float(k) for k in self.kk[6:])
+
     # ------------------------------------------------------------------ build
     @classmethod
     def build(cls, model, member, loads: SpanLoads | None = None, n_start: float = 0.0, factors=None,

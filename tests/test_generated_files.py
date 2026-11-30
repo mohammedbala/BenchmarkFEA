@@ -31,6 +31,36 @@ def test_examples_are_what_the_builder_gives():
     assert p.returncode == 0, p.stdout + p.stderr
 
 
+def test_shapes_database_summary_and_its_table_agree():
+    """Runs without the shapes database (the tests hide it): ``--check`` then only compares the generated
+    block of docs/SHAPES_DATABASE.md with the stored summary, and must say that it did not recompute."""
+    p = run("build_shapes_evidence.py", "--check")
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert "NOT recomputed" in p.stdout
+
+
+def test_the_stored_shapes_summary_holds_counts_and_relative_differences_only():
+    """verification/shapes_database_evidence.json: no shape name and no listed value -- only the keys the
+    tool writes, integers (counts) and relative differences below 1."""
+    doc = json.loads((ROOT / "verification" / "shapes_database_evidence.json").read_text())
+    assert set(doc) == {"what", "meaning", "database", "rounding", "model", "blocks"}
+    assert set(doc["database"]) == {"sha256", "shapeRows", "rowsByType", "metricLabelsThatAreAlsoUsLabelsOfAnotherRow",
+                                    "maxSignificantDigitsListed"}
+    text_keys = {"id", "family", "comparison", "type", "column"}
+    for table in ("rounding", "model", "blocks"):
+        for row in doc[table]:
+            for key, value in row.items():
+                if key in text_keys:
+                    assert isinstance(value, str)
+                elif key == "outsideByType":
+                    assert all(isinstance(v, int) for v in value.values())
+                elif key in ("lengthPower", "siMultiplier") or isinstance(value, int):
+                    assert isinstance(value, (int, float))
+                else:
+                    assert value is None or (key.endswith("RelativeDifference") or key.endswith("Outside")) \
+                        and 0.0 <= value < 1.0, (table, key, value)
+
+
 def test_the_docs_hold_no_dataset_count_outside_the_generated_blocks():
     """The headline numbers of the manifest do not occur in the prose of the two files."""
     sys.path.insert(0, str(ROOT / "tools"))
@@ -38,7 +68,7 @@ def test_the_docs_hold_no_dataset_count_outside_the_generated_blocks():
         import build_dataset_docs as B
     finally:
         sys.path.pop(0)
-    counts = json.loads((ROOT / "data" / "tasks" / "manifest.json").read_text())["counts"]
+    counts = json.loads((ROOT / "data" / "answers" / "manifest.json").read_text())["counts"]
     for path in B.DOCS:
         prose = B.MARK.sub("", path.read_text(encoding="utf-8"))
         assert "<!-- generated:" not in prose and "<!-- /generated:" not in prose, path.name
@@ -49,7 +79,7 @@ def test_the_docs_hold_no_dataset_count_outside_the_generated_blocks():
 def test_checks_file_belongs_to_the_manifest():
     """data/CHECKS.json: both checks were run on the manifest on disk and found nothing."""
     import hashlib
-    sha = hashlib.sha256((ROOT / "data" / "tasks" / "manifest.json").read_bytes()).hexdigest()
+    sha = hashlib.sha256((ROOT / "data" / "answers" / "manifest.json").read_bytes()).hexdigest()
     checks = json.loads((ROOT / "data" / "CHECKS.json").read_text())
     for key in ("scores", "audit"):
         assert checks[key]["manifestSha256"] == sha, key
@@ -59,6 +89,8 @@ def test_checks_file_belongs_to_the_manifest():
     assert s["repair"]["givenModelScoresBelowReference"] == s["repair"]["tasks"]
     assert checks["audit"]["split"]["heldOutTasksOnABaseModelOfTheTrainSplit"] == 0
     assert checks["audit"]["split"]["curveBalledModelsInBothSplits"] == 0
+    assert checks["audit"]["leaks"]["found"] == 0
+    assert checks["audit"]["tasksFolder"]["found"] == 0 and checks["audit"]["tasksFolder"]["files"] > 0
 
 
 @pytest.mark.parametrize("document, order", [

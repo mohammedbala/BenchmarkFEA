@@ -317,15 +317,30 @@ def test_design_reference_of_a_braced_rolled_beam_is_verified_with_tier_f():
 
 def test_design_reference_with_an_uncovered_limit_state_names_it():
     doc = copy.deepcopy(DESIGN_BEAM)
-    del doc["design"]["defaults"]["Lb"]                         # unbraced: LTB with r_ts from Eq. F2-7
+    doc["sections"]["I"] = {"type": "box", "H": 400.0, "B": 200.0, "t": 10.0}     # a built-up box: Table B4.1b Case 21
     rec = verify_model(doc, design=True, tiers="DF")
     f = rec.tiers["F"]
     assert f.passed is False and f.category == "not-covered" and rec.status == QUARANTINED
-    assert "Eq. F2-7" in f.details["lacking"]
-    lack = f.details["lacking"]["Eq. F2-7"]
+    assert "Table B4.1b Case 21" in f.details["lacking"]
+    lack = f.details["lacking"]["Table B4.1b Case 21"]
     assert "no Design Examples reproduction (b)" in lack["lacking"]
-    assert any("lateral-torsional buckling" in c for c in lack["checks"])
-    assert "Eq. F2-7" in f.summary
+    assert any("flexure, major axis" in c for c in lack["checks"])
+    assert "Table B4.1b Case 21" in f.summary
+
+
+def test_design_reference_resting_on_tests_that_need_the_shapes_database_says_so():
+    """The unbraced rolled beam: lateral-torsional buckling with r_ts from Eq. F2-7.  The Design Examples
+    reproduction of that equation builds the member from its shape name, i.e. it can be re-run only with the
+    user's shapes database; the tier passes on the stored registry (no database needed here) and names the
+    item."""
+    doc = copy.deepcopy(DESIGN_BEAM)
+    del doc["design"]["defaults"]["Lb"]
+    rec = verify_model(doc, design=True, tiers="DF")
+    f = rec.tiers["F"]
+    assert f.passed is True and f.details["itemsUsed"]["Eq. F2-7"]["needsShapesDatabase"] is True
+    assert f.details["itemsWhoseDesignExamplesTestsNeedTheShapesDatabase"] == ["Eq. F2-7"]
+    assert "user-supplied AISC Shapes Database (Eq. F2-7)" in f.summary
+    assert f.details["itemsUsed"]["Eq. F2-1"]["needsShapesDatabase"] is False
 
 
 def test_design_reference_with_a_not_checked_limit_state_is_not_publishable():

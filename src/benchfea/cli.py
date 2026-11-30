@@ -28,7 +28,7 @@ _COMMANDS = {
                "  benchfea verify verification/problems/derived/beam-point-load\n  benchfea verify --all"),
     "score": ("Score an answer file against a task of the benchmark and its verified reference (the hidden "
               "answers file). Prints the score in [0, 1] and the machine-readable reasons (docs/BENCHMARK.md).",
-              "benchfea score examples/answers/te6bac428ea3e9b.answer.json --task data/tasks/train/te6bac428ea3e9b.task.json\n"
+              "benchfea score examples/answers/t40cdf0b8ed6778.answer.json --task data/tasks/train/t40cdf0b8ed6778.task.json\n"
               "  benchfea score answer.json --task my.task.json --answers my.answers.json --json"),
     "bench": ("Benchmark helpers: build the dataset of verified tasks, run an agent in the environment.",
               "benchfea bench make-dataset --out my-dataset --seeds 0,1,4 --workers 4 --cache /tmp/benchfea-cache\n"
@@ -272,6 +272,8 @@ def _verify(args) -> int:
         sys.stdout.write("\n")
 
     def problem_line(r):
+        if r.outcome == "not-run":
+            return f"  {'NOT RUN':<11} {Path(r.directory).parent.name}/{r.id}: {r.not_run_reason}"
         tiers = "" if r.model_record is None else "".join(r.model_record.tiers_passed)
         rel = r.largest_relative
         cross = {True: "yes", False: "NO", None: "-"}[r.cross_checked]
@@ -294,7 +296,12 @@ def _verify(args) -> int:
                     print(f"  {r.id}: {text}")
             c = report.counts()
             print(f"{len(report.problems)} problem(s): {c['passed']} passed, {c['failed']} FAILED, "
-                  f"{c['quarantined']} quarantined, {c['invalid']} invalid ({report.seconds:.1f} s)")
+                  f"{c['quarantined']} quarantined, {c['invalid']} invalid, {c['not-run']} not run "
+                  f"({report.seconds:.1f} s)")
+            if c["not-run"]:
+                print(f"not run: {c['not-run']} problem(s) require the AISC Shapes Database v16.0, which is not "
+                      "part of this repository and was not found; they are neither passed nor failed "
+                      "(docs/SHAPES_DATABASE.md)")
             print(V.MEANING)
         if not report.problems:
             return 2
@@ -319,7 +326,7 @@ def _verify(args) -> int:
                 print(f"    quarantined: {r.quarantine.get('diagnosis')}")
             if r.model_record is not None:
                 print("    " + r.model_record.summary().replace("\n", "\n    "))
-        return 0 if r.outcome in ("passed", "quarantined") else (2 if r.outcome == "invalid" else 5)
+        return 0 if r.outcome in ("passed", "quarantined", "not-run") else (2 if r.outcome == "invalid" else 5)
     rec = V.verify_model(str(target), tiers=args.tiers, design=args.design, budget=args.budget,
                          extra_evidence=args.extra_evidence)
     if args.output:
@@ -544,7 +551,8 @@ def _bench(args) -> int:
         c = m["counts"]
         print(f"{c['tasks']} verified task(s) from {c['cellsVerified']} of {c['cells']} cell(s); by split "
               f"{c['bySplit']}; by task type {c['byTaskType']}; {len(m['quarantineLog'])} entr(ies) in the quarantine "
-              f"log; manifest: {args.out}/tasks/manifest.json")
+              f"log; full manifest (hidden side): {args.out}/answers/manifest.json; public manifest: "
+              f"{args.out}/tasks/manifest.json")
         return 0
     if args.bench_command == "run-agent":
         import importlib.util
@@ -707,7 +715,7 @@ def build_parser() -> argparse.ArgumentParser:
             b = bsub.add_parser("make-dataset", help="build verified tasks on disk (docs/BENCHMARK.md section 8)",
                                 description="Build the tasks of every (family, curve ball) pair for the given seeds: "
                                             "only tasks with a verified reference are written; everything else "
-                                            "goes to the quarantine log of the manifest.",
+                                            "goes to the quarantine log of the full manifest (answers/manifest.json).",
                                 epilog="example:\n  benchfea bench make-dataset --out data --seeds 0,4 --workers 4 "
                                        "--cache /tmp/benchfea-cache\n"
                                        "  benchfea bench make-dataset --out /tmp/sample --seeds 0 "

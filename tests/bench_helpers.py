@@ -1,5 +1,5 @@
-"""Shared pieces of the benchmark tests (tasks, scoring, environment, dataset): three small cells of the
-continuous-beam family, built once per test session into a temporary cache."""
+"""Shared pieces of the benchmark tests (tasks, scoring, environment, dataset): a few small cells, built
+once per test session into a temporary cache."""
 import atexit
 import functools
 import os
@@ -19,10 +19,15 @@ atexit.register(shutil.rmtree, CACHE, True)
 #: family (the held-out combinations of benchfea/bench/splits.json follow a rule on names; when the rule or
 #: the applicability table changes, pick other train pairs here -- test_helper_cells_are_in_the_expected_split).
 CELLS = {
-    "change": ("continuous_beam", "support_fixed_to_pinned", 0, 2),          # changes-analysis, train
+    "change": ("continuous_beam", "support_fixed_to_pinned", 0, 2),          # changes-analysis, train; its design
+                                                                             # results are verified too (tier F)
     "mechanism": ("continuous_beam", "support_removed", 0, 1),               # creates-mechanism, train
-    "design_only": ("continuous_beam", "design_bracing_points_changed", 0, 2),   # design-only: tier F not passed
+    "design_only": ("continuous_beam", "design_bracing_points_changed", 0, 2),   # design-only, verified with tier F
     "held_out_seed": ("continuous_beam", "support_fixed_to_pinned", 4, 2),   # seed % 5 == 4
+    # cells whose models use limit states WITHOUT tier-F coverage (box sections, Eq. E4-1 ...): when the
+    # coverage registry grows, pick other cells here (the tests that use them say what they need)
+    "no_design": ("stair_frame", "support_pinned_to_fixed", 0, 1),           # analysis verified, design results not
+    "design_only_not_covered": ("stair_frame", "design_k_changed", 0, 2),    # design-only: every attempt fails tier F
 }
 
 
@@ -37,11 +42,10 @@ def task(name: str, task_type: str, mode: str = "tool-allowed") -> tuple:
 
 
 class FullCoverage(dict):
-    """TEST DEVICE ONLY: a tier-F registry in which every clause item counts as covered.  With the real
-    registry few generated models have verified design results (docs/BENCHMARK.md section 9) and the
-    small cells of these tests do not, so the code paths of design references -- design tasks,
-    design-ratio quantities -- are exercised here by pretending the coverage exists.  Nothing built
-    with it is a verified reference."""
+    """TEST DEVICE ONLY: a tier-F registry in which every clause item counts as covered.  It lets a test
+    switch tier F off for a model whose design results are NOT verified with the real registry (the
+    "no_design" cell), to show that the real registry is what keeps them from being served.  Nothing
+    built with it is a verified reference."""
 
     def get(self, key, default=None):
         return {"a": ["test-device"], "b": [{"test": "test-device", "level": "strength", "printed": "",

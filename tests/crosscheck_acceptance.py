@@ -90,6 +90,23 @@ def _library(slug, pid):
     return json.loads((LIBRARY / slug / pid / "model.json").read_text())
 
 
+def _commentary(pid):
+    """A model of verification/problems/aisc-commentary WITHOUT the shapes database.  The library problem
+    names the shape (model.template.json) and takes its properties from the user's database at run time;
+    this acceptance test is about the error estimate of the foreign solvers on a beam-column, not about a
+    section, and must run without the database.  The named section is therefore replaced by properties
+    CALIBRATED on the Commentary's own first-order deflection of Case 2 without shear deformation,
+    I = H L^3 / (3 E Delta) (0.901 in under 1.0 kip, 22.9 mm under 4.45 kN), as in
+    tests/test_second_order_aisc_benchmarks.py; A = I / (L/50)^2, Iy = I, J = I/100 do not matter."""
+    raw = json.loads((LIBRARY / "aisc-commentary" / pid / "model.template.json").read_text())
+    L, E = raw["nodes"]["b"]["z"], raw["materials"]["M"]["E"]
+    H, delta = (1.0, 0.901) if raw["units"]["length"] == "in" else (4450.0, 22.9)
+    inertia = H * L ** 3 / (3.0 * E * delta)
+    raw["sections"]["S"] = {"type": "properties", "A": inertia / (L / 50.0) ** 2, "Iy": inertia, "Iz": inertia,
+                            "J": inertia / 100.0}
+    return raw
+
+
 def _plain_sections(raw):
     """The tableau solver reads sections of type ``properties`` and materials with E and G only: the
     catalogue / parametric sections of a generated model are replaced by the property values of the
@@ -132,7 +149,7 @@ def cases(quick=False) -> list:
     aisc = sorted(p.name for p in (LIBRARY / "aisc-commentary").iterdir()
                   if p.is_dir() and "without-shear" in p.name and not p.name.endswith("-p0"))
     for pid in aisc[:2] + aisc[6:8] if quick else aisc:
-        raw = _library("aisc-commentary", pid)
+        raw = _commentary(pid)
         out.append((f"aisc-commentary/{pid}", raw, _second_order_combination(raw), "oracle", None))
     # frames: tableau.  nsub = 1 where every member has a constant axial force (exact), otherwise 32 / 64
     frames = [("S01", 1), ("S03", 1), ("S04", 1), ("S06", 32), ("S07", 32), ("S08", 1)]

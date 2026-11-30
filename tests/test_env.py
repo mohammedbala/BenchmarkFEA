@@ -89,7 +89,9 @@ def test_reset_without_options_draws_a_task_of_the_split():
     for seed in range(6):
         obs, info = env.reset(seed=seed)
         assert info["split"] == "train" and info["family"] == "continuous_beam" and info["difficulty"] == 2
-        assert info["task_type"] in ("predict", "diagnose", "repair") and info["mode"] in ("tool-allowed", "no-solver")
+        # the design results of these continuous beams are verified (tier F), so design tasks are drawn too
+        assert info["task_type"] in ("predict", "diagnose", "repair", "design")
+        assert info["mode"] in ("tool-allowed", "no-solver")
         seen.add((info["task_type"], info["mode"]))
     assert len(seen) >= 3
 
@@ -165,7 +167,10 @@ def test_tools_and_reward_only_on_submit():
     r, _, _ = step(call("read_results", path="/unitLabels"))
     assert r["ok"] and set(r["value"]) == {"length", "rotation", "force", "moment"}
     values = {}
+    design_quantities = [q for q in info["quantities"] if q["kind"] == "designRatio"]
     for q in info["quantities"]:
+        if q["kind"] == "designRatio":
+            continue                                             # read from the design document below
         if q["kind"] == "memberMaxMoment":
             r, _, _ = step(call("read_results", path=f"/combinations/{q['combination']}/members/{q['member']}/stations/{q['component']}"))
             values[q["id"]] = max(abs(x) for x in r["value"])
@@ -179,6 +184,9 @@ def test_tools_and_reward_only_on_submit():
     assert r["ok"] and r["design"]["status"] in ("pass", "conditional", "fail", "incomplete")
     r, _, _ = step(call("read_results", document="design", path="/status"))
     assert r["ok"] and r["value"] == result({"tool_result": json.dumps(r)})["value"]
+    for q in design_quantities:                                  # a task on a model with verified design results
+        r, _, _ = step(call("read_results", document="design", path=f"/members/{q['designMember']}/governing/ratio"))
+        values[q["id"]] = r["value"]
     for bad in ("garbage", json.dumps([1]), json.dumps({"tool": "fly"}), json.dumps({"tool": "inspect", "args": 3}),
                 call("inspect", path=5), call("read_results", document="x")):
         r, _, _ = step(bad)
@@ -402,13 +410,16 @@ def test_held_out_instances_are_refused_unless_the_environment_is_built_for_them
 def test_an_instance_without_a_verified_reference_is_refused_with_the_log():
     env = make()
     with pytest.raises(TaskUnavailable) as e:
-        env.reset(seed=0, options=options("design_only", task_type="diagnose"))
+        env.reset(seed=0, options=options("design_only_not_covered", task_type="diagnose"))
     assert "not-covered" in e.value.reason and e.value.log[0]["skips"]
     with pytest.raises(TaskUnavailable) as e:
         env.reset(seed=0, options=options("mechanism", task_type="predict"))
     assert "mechanism" in e.value.reason
-    with pytest.raises(TaskUnavailable):
-        env.reset(seed=0, options=options("change", task_type="design"))
+    with pytest.raises(TaskUnavailable) as e:                  # design results not verified: no design task
+        env.reset(seed=0, options=options("no_design", task_type="design"))
+    assert "tier F" in e.value.reason
+    obs, info = env.reset(seed=0, options=options("change", task_type="design"))      # verified: served
+    assert info["task_type"] == "design"
 
 
 # ------------------------------------------------------------------------------------------ agents

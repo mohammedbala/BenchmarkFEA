@@ -347,12 +347,13 @@ subsections; module docstrings in `src/benchfea/design/aisc360_22/`.
 
 How the kind of section is decided, since the file cannot say (reported in every check):
 
-* a database W, M, S or HP shape is rolled; its web depth needs the database's design fillet
-  dimension — without that column the web checks are `notChecked`;
+* a database W, M, S or HP shape is rolled, and is checked with the values listed in the database
+  (among them r_ts, h_o, b_f/2t_f and h/t_w), not with values recomputed from its dimensions;
 * `type: I` with a fillet radius is rolled; with radius 0 it is treated as **welded built-up**,
   with a warning;
 * `type: box` is a **welded box, not a hollow section**; rectangular hollow sections are reachable
-  only through a database shape;
+  only through a database shape, which brings the listed design wall thickness, flat widths and
+  width-to-thickness ratios;
 * `type: pipe` is a round hollow section.
 
 Treating an intended hollow section as a welded box is slightly unconservative in shear (about 7 %
@@ -414,12 +415,35 @@ The engine provides the ingredients of AISC 360-22 Chapter C, but does not decid
 
 ### 3.6 The shapes database is not included
 
-Sections given by a standard shape name (`type: standard`) need the AISC Shapes Database. It is not
-redistributable and **is not in this repository**; you supply your own copy. The reader's column
-names and units are assumptions that could not be checked against the database (it could not be
-opened for this project); they can be overridden. Until you have confirmed them against your copy,
-compare the properties the engine reports with the printed table. Defined in:
-`src/benchfea/shapes.py`.
+Sections given by a standard shape name (`type: standard`) need the AISC Shapes Database v16.0.
+**It is not in this repository, and no value of it is**; you obtain your own copy from AISC and
+check its terms. The copy read for this project contains a disclaimer but no statement that allows
+redistribution, so none is assumed. Without the file a shape name is refused with a message that
+says where to put it.
+
+What to know when you use it:
+
+* The reader was written against one copy of version 16.0 (supplied by the project owner) and is
+  tested on every row of it. Another version, or an edited copy, may be laid out differently; a
+  header the reader does not find is an error, not a guess. Only the `.xlsx` file and a `.csv`
+  export of its database sheet are read.
+* Every number comes from the US customary block of the file. The values are those listed, rounded
+  as listed (three significant digits).
+* **A named shape is design-checked with the listed values** — the practice of the AISC Design
+  Examples — and each such input says so in the design output. A few listed values are not
+  consistent with each other to the last digit, and for pipes by up to about 2 %; the engine uses
+  them as listed. The counts are in `docs/SHAPES_DATABASE.md` section 6.
+* For M, S and HP shapes the listed h/t_w is not (d − 2·k_des)/t_w, and the file does not say how
+  it is built; the listed ratio is used.
+* **Shear areas are not in the database.** For a shear-deformable analysis the simple definitions
+  of 1.8 are used with the listed dimensions, and are reported as defaults.
+* **Single angles and double angles of the database are refused** (their listed properties cannot
+  be used by the engine's member as they stand). **Channels and tees are analysed but not
+  design-checked**, and the offset of their shear centre is ignored.
+* The comparison of the listed r_ts with Eq. F2-7 on every I-shape of the file is evidence about
+  that equation, but it is not what tier F asks for (4.1), and tier F was not changed.
+
+Defined in: `src/benchfea/shapes.py`; `docs/SHAPES_DATABASE.md`.
 
 No AISC document is in the repository either; the equations are implemented from the Specification
 and cited by section and equation number.
@@ -473,18 +497,19 @@ own test suite, but that is not the same thing.
 | Second order with members close to their buckling load | the other programs' error bound exceeds the limit of 5·10⁻³ | `docs/VERIFICATION.md` 7 |
 | Second order with shear deformation | no program | `docs/CROSSCHECK.md` 4 |
 | A mechanism that exists only because tension-only members are slack | no independent computation of which members are slack | `docs/VERIFICATION.md` 4 |
-| Most design results | tier F coverage is incomplete: 61 of the 80 clause items of the registry are fully covered; not fully covered are Eq. E4-1 and E4-2 (torsional buckling), Eq. E7-7, Eq. F2-7 (the computed r_ts), Eq. F3-2 and Section F3.1, Eq. F6-2 to F6-4, Eq. F7-5 and F7-6, Eq. F8-2 to F8-4, Eq. G2-3, G2-10 and G2-11, Table B4.1a Case 8 and Table B4.1b Case 21. A member whose torsion makes the engine answer `notChecked` also fails the tier. The lateral-torsional buckling check of the I-beams in the generated models uses Eq. F2-7, and the dataset in `data/` holds no task with a design reference | `docs/VERIFICATION.md` 2 (tier F); `src/benchfea/verify/design_coverage.json` |
+| Many design results | tier F coverage is incomplete: 65 of the 80 clause items of the registry are fully covered; not fully covered are Eq. E4-1 and E4-2 (torsional buckling), Eq. E7-7, Eq. F3-2, Eq. F6-3 and F6-4, Eq. F7-5 and F7-6, Eq. F8-2 to F8-4, Eq. G2-10 and G2-11, Table B4.1a Case 8 and Table B4.1b Case 21. A member whose torsion makes the engine answer `notChecked`, or whose used checks include the engine's own torsion screening record, also fails the tier. Four covered items (Eq. F2-7, Section F3.1, Eq. F6-2, Eq. G2-3) rest on Design Examples tests that build the member from its shape name and can be re-run only with the user-supplied shapes database; without it those registry entries cannot be recomputed. A verified design reference of a generated model is the strength of the parametric section as the model defines it (computed properties, thin-wall J), not that of a rolled shape of the same outer dimensions. The dataset in `data/` was built before these four items were covered and holds no task with a design reference; it was not rebuilt | `docs/VERIFICATION.md` 2 (tier F); `src/benchfea/verify/design_coverage.json` |
 | Anything, when OpenSeesPy and PyNite are not installed | tier C cannot run | `docs/VERIFICATION.md` 7 |
 
 Second-order frames in general: each of the two other programs discretises the second-order
 problem, and its result carries an error bound computed from three refinement levels of that
-program alone (`docs/CROSSCHECK.md` 1.3). With this rule 249 of the 748 tasks of the dataset in
+program alone (`docs/CROSSCHECK.md` 1.3). With this rule 342 of the 962 tasks of the dataset in
 `data/` are on second-order models. An earlier rule quarantined nearly all of them.
 
 ### 4.4 The published problems
 
 173 problems are in `verification/problems/`: 109 are active and pass, 64 are quarantined with a
-written diagnosis. Current numbers are in
+written diagnosis (with the shapes database present; without it 42 of them are not run, see the
+second point below). Current numbers are in
 `docs/VERIFICATION_REPORT.md`. What a sceptical reader should know:
 
 * **"Passed" is not always the reproduction of a printed number.** For the vendor problems (STAAD,
@@ -492,15 +517,25 @@ written diagnosis. Current numbers are in
   were computed in this repository by separate small programs. That is two computations by one
   project, not an outside reference. The vendors' printed values that do not reproduce are kept as
   separate quarantined problems. Defined in: `docs/VERIFICATION.md` 2 (tier B).
-* **The AISC Commentary benchmark problems** (32 problems) test the second-order amplification
-  only. The Commentary gives no section properties, so the moment of inertia and the shear
-  flexibility were calibrated on the Commentary's own zero-axial-load values; six targets are
-  reproduced by construction. The sixteen "with shear deformation" problems do not test shear
-  deformation: the Commentary's own tolerance (3 % and 5 %) is wider than the whole shear effect.
-  Defined in: `verification/problems/aisc-commentary/README.md`.
+* **42 problems need the AISC Shapes Database, which you must supply** (3.6): the AISC Commentary
+  benchmark problems (32) and the AISC Design Examples frame (10) name their shapes and print no
+  or not all section properties. No value of the database is in the repository; the models are
+  completed from your copy when the problems are run. Without it `benchfea verify --all` reports
+  these 42 as *not run* — neither passed nor failed — and the counts above shrink accordingly.
+  Defined in: `docs/VERIFICATION.md` 3 ("Problems that name a standard shape").
+* **The AISC Commentary benchmark problems** (32 problems) use the listed area and moment of
+  inertia of the named shape; nothing is calibrated on the Commentary's own values any more, and
+  all 64 targets are within the Commentary's tolerance. The shear area is neither in the database
+  nor stated by the Commentary: the engine's own definition (depth times web thickness) is used.
+  The sixteen "with shear deformation" problems do not test shear deformation: the Commentary's
+  own tolerance (3 % and 5 %) is wider than the whole shear effect. Defined in:
+  `verification/problems/aisc-commentary/README.md`.
 * **The AISC Design Examples frame (10 problems) is quarantined**: the examples do not state the
   shear areas or whether the software behind their figures included shear deformation, and the
-  model that can be built from the stated data is about 2 % stiffer. Defined in:
+  model as stated (no shear deformation) is about 2 % stiffer. With shear deformation and the
+  engine's own shear-area definition the six first-order problems would reproduce every printed
+  number; that is recorded as a diagnosis and not used, because the source does not state it. The
+  four second-order problems are not reproduced either way. Defined in:
   `verification/problems/aisc-de/README.md`.
 * **Eighteen textbook problems are quarantined only because of rounding in the book's hand
   calculations**; the engine agrees with the exact solution of the book's own equations. Defined
@@ -556,20 +591,32 @@ Defined in: `docs/BENCHMARK.md` 7–9, `data/DATA_CARD.md`, `docs/DIFFICULTY.md`
 `docs/CURVEBALLS.md`.
 
 * **Only verified references are served, so the dataset is biased towards what can be verified.**
-  The numbers of the stored dataset are generated on `data/DATA_CARD.md` (at the last build: 748
-  tasks from 263 verified cells of 528).
+  The numbers of the stored dataset are generated on `data/DATA_CARD.md` (at the last build: 962
+  tasks from 292 verified cells of 528).
   * About a third of the tasks are on models with a **second-order** combination; they are the
     ones for which both outside programs give an eligible error bound. Second order together with
     rigid offsets or rigid constraints, and frames with crossing truss braces under self weight in
     second order, are not served (4.3; `data/QUARANTINE_NOTES.md`).
   * No task asks for a buckling factor.
   * Models with shear deformation, partial releases and similar features (4.3) are absent.
-  * Seven of the 33 curve balls have no served task at all: the five design-variable curve balls,
-    `constraint_wrong_slave` and `offset_sign_reversed`. Three others have one served cell.
-* **Design tasks are absent** from the stored dataset: no design task, no prediction task that
-  asks for a design ratio and no repair task with a design-ratio quantity, because every generated
-  model of this build uses at least one limit state without full tier-F coverage. A benchmark score
-  says almost nothing about an agent's ability to design or check steel members.
+  * Three of the 33 curve balls have no served task at all: `constraint_wrong_slave`,
+    `offset_sign_reversed` and `design_lb_short_where_unbraced`.
+* **The design part of the dataset is narrow, and all of it rests on evidence that needs the shapes
+  database to be re-run.** Design tasks, design-ratio quantities and the design-only curve balls
+  are served only on models whose every used limit state has full tier-F coverage (4.3). At the
+  last build that is the case for the plane models of wide-flange members — continuous beams,
+  portal frames, plane multi-storey frames, most braced frames and a few stair frames — and for
+  none of the three-dimensional families (space frames, pipe racks, diaphragm frames), whose
+  members carry torsion that the engine only screens, or use box sections and torsional buckling,
+  which are not covered. Of the 962 tasks, 434 use design results in their reference or scoring
+  (134 design tasks among them), and for every one of the 434 tier F names Eq. F2-7, Section F3.1
+  or Eq. F6-2 — items whose Design Examples tests build the member from its shape name and can be
+  re-run only with the user-supplied AISC Shapes Database. Building, serving and scoring the tasks
+  needs no database; recomputing that part of the evidence does (3.6, 4.3;
+  `docs/OPEN_QUESTIONS.md` Q121, Q122). A design reference is the strength of the parametric
+  section as the model defines it, not of a rolled shape (4.3). A benchmark score on the design
+  tasks therefore says something about sizing wide-flange members of plane frames against this
+  engine's checks, and nothing about hollow sections, torsion or members of space frames.
 * **The models are generated, not real.** Eight families of regular frames with a generic
   catalogue of round-dimension sections (no shape table), loads and combination factors that are
   plausible numbers and not a loading code. Stability is established for one strength combination
@@ -587,7 +634,16 @@ Defined in: `docs/BENCHMARK.md` 7–9, `data/DATA_CARD.md`, `docs/DIFFICULTY.md`
 * **Held-out overlap.** The generator seed carries the split, so base models are not shared
   between the splits; on the stored dataset `tools/audit_dataset.py` compares the hashes of the
   base and curve-balled models of the two splits and counts none in both (`data/CHECKS.json`).
-  Four of the 16 held-out combinations have no verified instance and are not served.
+  Two of the 16 held-out combinations have no verified instance and are not served
+  (`stair_frame` with `support_roller_direction`, which does not apply to that family, and
+  `diaphragm_frame` with `design_lb_full_where_braced`, whose design results fail tier F).
+* **What is handed to an agent.** `data/tasks/` holds the task files, the model files and a public
+  manifest that names no curve ball; the full manifest, with the curve ball of every task, is under
+  `data/answers/`. A test searches every file under `data/tasks/` for the curve-ball name and pieces
+  of the change record of its own task. That search cannot show that a task is not guessable: the
+  tasks of one cell share one model, the generators are public code, and the split of a task says
+  whether its combination is one of the published held-out ones (`data/DATA_CARD.md`, "Other
+  limits of the tasks").
 * **Small sample.** Two seeds per (family, curve ball) cell; each train pair has one seed.
 * **Tied to this code.** The dataset is reproducible only with the generator, curve-ball and
   verification code of the same version; a change in any of them changes the tasks.

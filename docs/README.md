@@ -18,7 +18,8 @@ One line for each document of the repository. Start with the first three.
 | [OUTPUT_REFERENCE.md](OUTPUT_REFERENCE.md) | Every key of the results file and of the design file the engine writes |
 | [../examples/README.md](../examples/README.md) | Five worked input files, from a single beam to a braced frame, each with an explanation and its key results |
 | [FORMAT_VERSIONING.md](FORMAT_VERSIONING.md) | What the `formatVersion` of a file means and which versions the engine accepts |
-| [../data/user/README.md](../data/user/README.md) | Where to put your own copy of the AISC Shapes Database, and the file layout the reader expects |
+| [../data/user/README.md](../data/user/README.md) | Where to put your own copy of the AISC Shapes Database |
+| [SHAPES_DATABASE.md](SHAPES_DATABASE.md) | The AISC Shapes Database as read: its layout, units and terms, which column becomes which engine quantity, which values the design checks take from it, and how the file compares with the formulas |
 
 ## What the engine computes
 
@@ -37,8 +38,8 @@ One line for each document of the repository. Start with the first three.
 | [REFERENCES.md](REFERENCES.md) | Every reference the project names: whether it was opened, which pages were read, and what in the repository rests on it |
 | [REQUIREMENTS_TRACE.md](REQUIREMENTS_TRACE.md) | Each requirement of the project specification, where it is met, and whether it is met, partly met or not met, with the reason |
 | [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) | Every place where a reference or AISC 360-22 was silent or ambiguous, what the software does there now, and what an answer would change |
-| [../verification/problems/aisc-commentary/README.md](../verification/problems/aisc-commentary/README.md) | The benchmark problems of the AISC 360-22 Commentary, Section C2.1 |
-| [../verification/problems/aisc-de/README.md](../verification/problems/aisc-de/README.md) | Problems from the AISC Design Examples (all quarantined, with the diagnoses) |
+| [../verification/problems/aisc-commentary/README.md](../verification/problems/aisc-commentary/README.md) | The benchmark problems of the AISC 360-22 Commentary, Section C2.1 (they name their shape: run only with your copy of the shapes database) |
+| [../verification/problems/aisc-de/README.md](../verification/problems/aisc-de/README.md) | Problems from the AISC Design Examples (all quarantined, with the diagnoses; run only with your copy of the shapes database) |
 | [../verification/problems/mgz/README.md](../verification/problems/mgz/README.md) | Examples from McGuire, Gallagher and Ziemian, *Matrix Structural Analysis*, and the quarantine diagnoses |
 | [../verification/problems/ziemian/README.md](../verification/problems/ziemian/README.md) | Frames from the Ziemian and Ziemian data set (CC BY 4.0), with the attribution and the changes made |
 | [../verification/problems/staad/README.md](../verification/problems/staad/README.md) | Problem statements from the public STAAD.Pro verification pages, with targets recomputed here |

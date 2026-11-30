@@ -21,9 +21,17 @@ capacity is counted as not covered by this tier and is not part of what "verifie
 The tier fails, naming the checks, when a used check (1) is ``notChecked`` or ``refused``, or (2) cites
 an item without (a) coverage or without (b) coverage at strength level (an item of which only an
 intermediate value was reproduced counts as PARTIAL and fails as well).
+
+Part of the (b) evidence comes from Design Examples tests that build the member from its standard shape
+name; those tests can be re-run only with the AISC Shapes Database v16.0, which each user supplies and
+which is not part of the repository.  The registry says so per entry (``needsShapesDatabase``) and per
+item (``bNeedsShapesDatabase``: no strength-level (b) entry of the item can be re-run without the
+database), ``item_coverage`` passes it on and the tier record lists the items used that depend on it.
+The tier itself reads the stored registry only and needs no database.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import time
@@ -33,7 +41,7 @@ from pathlib import Path
 from .policy import POLICY
 from .record import TierResult
 
-__all__ = ["tier_f", "clause_items", "coverage_registry", "item_coverage", "COVERAGE_FILE"]
+__all__ = ["tier_f", "clause_items", "coverage_registry", "item_coverage", "coverage_digest", "COVERAGE_FILE"]
 
 COVERAGE_FILE = Path(__file__).with_name("design_coverage.json")
 _CASE = re.compile(r"Table B4\.1[ab] Case \d+")
@@ -91,8 +99,21 @@ def coverage_registry() -> dict:
         return {"items": {}, "missing": True}
 
 
+def coverage_digest(registry: dict | None = None) -> str:
+    """Twelve hex digits that name WHICH clause items the registry counts as covered (SHA-256 of their
+    sorted names).  Whether the design results of a model are a verified reference depends on this set
+    and on nothing else of the registry, so everything derived from a tier F outcome (the cases and task
+    ids of the benchmark, ``bench.tasks.case_key``) carries it: when an item gains or loses coverage the
+    digest changes and a stored outcome is not taken for a current one."""
+    reg = registry if registry is not None else coverage_registry()
+    covered = sorted(it for it in reg.get("items", {}) if item_coverage(it, reg)["status"] == "covered")
+    return hashlib.sha256(json.dumps(covered).encode()).hexdigest()[:12]
+
+
 def item_coverage(item: str, registry: dict | None = None) -> dict:
-    """``{"a": bool, "b": "strength" | "function" | "detail" | None, "status": "covered" | "partial" | "none", ...}``."""
+    """``{"a": bool, "b": "strength" | "function" | "detail" | None, "status": "covered" | "partial" | "none",
+    "needsShapesDatabase": bool (the (b) evidence at strength level can be re-run only with the user's shapes
+    database), ...}``."""
     reg = registry if registry is not None else coverage_registry()
     e = reg.get("items", {}).get(item, {"a": [], "b": []})
     levels = {b["level"] for b in e["b"]}
@@ -100,7 +121,8 @@ def item_coverage(item: str, registry: dict | None = None) -> dict:
     status = "covered" if (e["a"] and b in ("strength", "function")) else ("partial" if (e["a"] or b) else "none")
     examples = sorted({x["example"] for bb in e["b"] if bb["level"] == (b or "") for x in bb["examples"]})
     return {"a": bool(e["a"]), "b": b, "status": status, "aTests": list(e["a"]),
-            "bTests": sorted({bb["test"] for bb in e["b"] if bb["level"] == (b or "")}), "examples": examples}
+            "bTests": sorted({bb["test"] for bb in e["b"] if bb["level"] == (b or "")}), "examples": examples,
+            "needsShapesDatabase": bool(e.get("bNeedsShapesDatabase"))}
 
 
 def _lacking(cov: dict) -> str:
@@ -161,15 +183,19 @@ def tier_f(design_results, registry: dict | None = None) -> TierResult:
     failed += [f"{it}: {v['lacking']} -- used by {v['nChecks']} check(s), e.g. {v['checks'][0]}" for it, v in lacking.items()]
     failed += blocked
     passed = not failed
+    with_db = sorted(it for it in used if item_coverage(it, reg)["needsShapesDatabase"])
     if passed:
         summary = (f"{n_checks} design check(s); every limit state used ({len(used)} clause item(s)) has (a) hand and "
                    "(b) Design Examples coverage")
+        if with_db:
+            summary += (f"; for {len(with_db)} item(s) the (b) tests can be re-run only with the user-supplied AISC "
+                        "Shapes Database (" + ", ".join(with_db) + ")")
     else:
         summary = (f"NOT publishable: {len(lacking)} clause item(s) without full coverage, {len(blocked)} used "
                    "check(s) notChecked / refused: " + "; ".join(failed[:3]))
     details = {"itemsUsed": {it: item_coverage(it, reg) for it in sorted(used)}, "lacking": lacking,
                "notCheckedOrRefused": blocked, "zeroDemandChecksNotCovered": len(unused), "failed": failed,
-               "designStatus": design_results.status,
+               "designStatus": design_results.status, "itemsWhoseDesignExamplesTestsNeedTheShapesDatabase": with_db,
                "registry": {"file": COVERAGE_FILE.name, "designExamples": reg.get("designExamples")}}
     tr = TierResult("F", True, passed, summary, [], dict(POLICY["F"]), details, time.perf_counter() - t0)
     tr.category = "" if passed else "not-covered"

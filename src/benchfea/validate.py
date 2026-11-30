@@ -347,7 +347,7 @@ class _Semantics:
                              "dimensions).")
             if s.get("type") == "standard" and isinstance(s.get("shape"), str):
                 try:
-                    shapes.lookup_raw(s["shape"])
+                    shapes.lookup(s["shape"], "in")       # found AND usable as a section (type, values)
                 except shapes.ShapesDatabaseError as e:
                     self.add("section.shapes-db", p + "/shape", f"section {sid!r}: {e}", e.hint)
 

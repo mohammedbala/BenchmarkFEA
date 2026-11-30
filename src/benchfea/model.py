@@ -373,6 +373,14 @@ def build_model(source) -> Model:
                     default(f"{base}/{key}", None, "no shear area given: no shear deformation in this direction")
             if "Cw" not in s:
                 default(f"{base}/Cw", 0.0, "warping constant taken as zero")
+        if s["type"] == "standard":
+            for key in ("Asy", "Asz"):                 # the shapes database lists no shear areas
+                if key not in s.get("overrides", {}):
+                    value = getattr(props, key)
+                    default(f"{base}/overrides/{key}", None if value is None else float(value),
+                            "not in the shapes database: no shear deformation in this direction" if value is None
+                            else "not in the shapes database: simple definition from the listed dimensions "
+                                 "(benchfea.sections)", "length^2")
         if s["type"] == "I" and "r" not in s:
             default(f"{base}/r", 0.0, "no fillets")
         secs[sid] = Section(sid, s["type"], props, s.get("shape"))

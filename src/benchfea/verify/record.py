@@ -170,6 +170,8 @@ class ProblemRecord:
                              or quarantined by its author (the CLI exits nonzero)
               "quarantined"  the problem file says quarantined (targets are still evaluated and reported)
               "invalid"      the problem directory could not be loaded
+              "not-run"      the problem requires the user's shapes database and none is available: nothing
+                             was computed; neither passed nor failed (``not_run_reason`` says why)
     """
     id: str
     directory: str
@@ -187,6 +189,8 @@ class ProblemRecord:
     seconds: float = 0.0
     notes: list = field(default_factory=list)          # remarks on the tolerance policy found while loading
     limits_note: str = ""
+    requires: list = field(default_factory=list)       # [] or ["shapes-database"]
+    not_run_reason: str = ""
 
     @property
     def cross_checked(self) -> bool | None:
@@ -205,7 +209,8 @@ class ProblemRecord:
              "source": _clean(self.source), "basis": self.basis,
              "targets": [t.to_dict() for t in self.targets], "largestRelativeDifference": self.largest_relative,
              "failures": list(self.failures), "quarantine": _clean(self.quarantine), "errors": list(self.errors),
-             "notes": list(self.notes), "limitsNote": self.limits_note, "crossChecked": self.cross_checked,
+             "notes": list(self.notes), "limitsNote": self.limits_note, "requires": list(self.requires),
+             "notRunReason": self.not_run_reason, "crossChecked": self.cross_checked,
              "modelRecord": None if self.model_record is None else self.model_record.to_dict(volatile, reference)}
         if volatile:
             d["seconds"] = round(self.seconds, 4)
@@ -221,11 +226,13 @@ class LibraryReport:
 
     @property
     def ok(self) -> bool:
-        """Nothing expected-active fails and nothing is unreadable."""
-        return all(p.outcome in ("passed", "quarantined") for p in self.problems)
+        """Nothing expected-active fails and nothing is unreadable.  A problem that was not run because
+        the shapes database is absent is neither: it does not make the library fail, and it is not
+        counted as passed (``counts()["not-run"]``)."""
+        return all(p.outcome in ("passed", "quarantined", "not-run") for p in self.problems)
 
     def counts(self) -> dict:
-        out = {"passed": 0, "failed": 0, "quarantined": 0, "invalid": 0}
+        out = {"passed": 0, "failed": 0, "quarantined": 0, "invalid": 0, "not-run": 0}
         for p in self.problems:
             out[p.outcome] = out.get(p.outcome, 0) + 1
         return out
