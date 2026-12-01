@@ -89,8 +89,8 @@
  "materials": {
   "M": {
    "E": 29000.0,
-   "nu": 0.3,
-   "description": "1 x 29,000 ksi"
+   "G": 11200.0,
+   "description": "E = 29,000 ksi; G = 11,200 ksi (AISC 360-22 Section E4); G matters only through the shear deformation, an owner-accepted assumption that the source does not state"
   }
  },
  "sections": {
@@ -184,7 +184,7 @@
   }
  },
  "analysis": {
-  "shearDeformation": false,
+  "shearDeformation": true,
   "resultStations": 3
  }
 }

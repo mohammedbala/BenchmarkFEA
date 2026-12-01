@@ -46,8 +46,9 @@ MARK = re.compile(r"(<!-- generated: shapes-evidence -->\n).*?(<!-- /generated: 
 SIGNIFICANT_DIGITS = 3
 #: columns listed with at most three significant digits on every row of the families in scope (every
 #: numeric column the reader uses except OD, ID, k1, T, tnom and the weight, which are also listed as
-#: decimals of fractions of an inch or to more digits)
-ROUNDED_COLUMNS = tuple(c for c in shapes.UNITS if c not in ("OD", "ID", "k1", "T", "tnom"))
+#: decimals of fractions of an inch or to more digits).  The HSS torsional constant ``C`` (read for
+#: AISC 360-22 H3.1) was added to the reader after this evidence was computed and is not part of it.
+ROUNDED_COLUMNS = tuple(c for c in shapes.UNITS if c not in ("OD", "ID", "k1", "T", "tnom", "C"))
 
 
 # ------------------------------------------------------------------------------------ intervals

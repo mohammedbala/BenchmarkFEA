@@ -18,7 +18,14 @@ Layout (docs/VERIFICATION.md, "Problem library")::
                                       "tolerance": {"rel": x} | {"abs": y},
                                       "precisionNote": text, "sign": text}],
                          "status": "active" | "quarantined", "quarantine": {"diagnosis": text},
-                         "limitsNote": text}
+                         "limitsNote": text,
+                         "ownerAcceptedAssumptions": [text, ...]}
+
+``ownerAcceptedAssumptions`` (optional): modelling assumptions that the SOURCE DOES NOT STATE and that the
+project owner accepted for this problem, one plain sentence each.  They are part of the basis of the
+problem and are printed wherever its outcome is printed (``benchfea verify``, the verification report):
+a problem that passes with such an assumption reproduces the source's numbers ON that assumption and is
+no independent confirmation of what was assumed.
 
 A target is either a path into the RESULTS document (the one ``benchfea run`` writes: keys separated by
 "/", list items by index; "~1" stands for "/" and "~0" for "~" inside a key) or a named extractor
@@ -92,6 +99,7 @@ class ProblemSpec:
     limits_note: str = ""
     notes: list = field(default_factory=list)          # policy remarks found while loading
     requires: tuple = ()                               # () or ("shapes-database",)
+    owner_accepted_assumptions: tuple = ()             # assumptions the source does not state (see module text)
 
     @property
     def requires_shapes_database(self) -> bool:
@@ -172,6 +180,11 @@ def load_problem(directory) -> ProblemSpec:
     if bool(requires) != (model_file == tj):
         errors.append(f"problem.json: \"requires\": [\"{SHAPES_DATABASE}\"] and {TEMPLATE_FILE} go together "
                       "(one is present without the other)")
+    assumptions = data.get("ownerAcceptedAssumptions", [])
+    if not isinstance(assumptions, list) or any(not isinstance(a, str) or not a.strip() for a in assumptions) \
+            or ("ownerAcceptedAssumptions" in data and not assumptions):
+        errors.append("problem.json: 'ownerAcceptedAssumptions' must be absent or a non-empty list of sentences")
+        assumptions = []
     src = data["source"]
     if not isinstance(src, dict) or not src.get("work"):
         errors.append("problem.json: source must be an object with at least 'work'")
@@ -217,7 +230,7 @@ def load_problem(directory) -> ProblemSpec:
         raise ProblemError(errors)
     return ProblemSpec(data["id"], d, data["title"], data["tier"], dict(src), data["basis"],
                        str(data.get("analysis", "")), targets, data["status"], data.get("quarantine"),
-                       str(data.get("limitsNote", "")), notes, tuple(requires))
+                       str(data.get("limitsNote", "")), notes, tuple(requires), tuple(assumptions))
 
 
 def _named_shapes(path: Path) -> list:
@@ -462,7 +475,8 @@ def verify_problem(directory, *, tiers="all", budget: float | None = None, cache
         return ProblemRecord(d.name, str(d), "invalid", errors=e.errors, seconds=time.perf_counter() - t0)
     rec = ProblemRecord(spec.id, str(d), "failed", spec.status, spec.tier, spec.title, spec.source, spec.basis,
                         quarantine=spec.quarantine, notes=list(spec.notes), limits_note=spec.limits_note,
-                        requires=list(spec.requires))
+                        requires=list(spec.requires),
+                        owner_accepted_assumptions=list(spec.owner_accepted_assumptions))
     if spec.requires_shapes_database:
         reason = database_absent()
         if reason:

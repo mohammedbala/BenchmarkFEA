@@ -279,7 +279,9 @@ def _verify(args) -> int:
         cross = {True: "yes", False: "NO", None: "-"}[r.cross_checked]
         return (f"  {r.outcome.upper():<11} {Path(r.directory).parent.name}/{r.id}: {len(r.targets)} target(s), largest "
                 f"relative difference {'n/a' if rel is None else format(rel, '.2e')}; tiers passed: {tiers or '-'}; "
-                f"cross-checked by two solvers: {cross}")
+                f"cross-checked by two solvers: {cross}"
+                + (f"; ON {len(r.owner_accepted_assumptions)} OWNER-ACCEPTED ASSUMPTION(S) the source does not state"
+                   if r.owner_accepted_assumptions else ""))
 
     if args.all or (args.target and Path(args.target).is_dir() and not (Path(args.target) / "problem.json").is_file()):
         root = args.target if args.target else None
@@ -322,6 +324,9 @@ def _verify(args) -> int:
                       + (f" ({t.error})" if t.error else f" (difference {t.difference:.2e}, tolerance {t.tolerance})"))
             for text in r.failures + r.errors + r.notes:
                 print(f"    {text}")
+            for text in r.owner_accepted_assumptions:
+                print(f"    owner-accepted assumption (not stated by the source; this problem is no independent "
+                      f"confirmation of it): {text}")
             if r.quarantine:
                 print(f"    quarantined: {r.quarantine.get('diagnosis')}")
             if r.model_record is not None:

@@ -5,7 +5,8 @@ suite: (a) a hand calculation worked from AISC 360-22 and (b) a reproduction of 
 AISC Design Examples v16.0.  The coverage is machine readable (``design_coverage.json``, generated from
 the design tests by ``tools/build_design_coverage.py``) and is keyed by the ITEMS of a check's clause:
 
-* every equation and table the check cites (``"Eq. E3-2"``, ``"Table E7.1"``),
+* every equation and table the check cites (``"Eq. E3-2"``, ``"Table E7.1"``; an equation of the
+  Commentary keeps its prefix, ``"Eq. C-H3-1"``),
 * a section cited without an equation (``"Sec. E2"``, ``"Sec. D1"``),
 * the cases of Tables B4.1a / B4.1b used to classify the section (``"Table B4.1a Case 5"``),
 * ``"engine rule: ..."`` for a rule that is the engine's and not the Specification's.
@@ -76,7 +77,8 @@ def clause_items(check) -> list:
             add(re.sub(r"\s+", " ", t))
             found = True
         if rest:
-            for eq in re.findall(r"[A-Z]+\d*-\d+[a-z]?(?:-\d+[a-z]?)?", re.sub(r"Table\s+\S+", "", rest)):
+            # "C-H3-1": an equation of the Commentary (prefix C-)
+            for eq in re.findall(r"(?:C-)?[A-Z]+\d*-\d+[a-z]?(?:-\d+[a-z]?)?", re.sub(r"Table\s+\S+", "", rest)):
                 add("Eq. " + eq)
                 found = True
         if not found:

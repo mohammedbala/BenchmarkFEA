@@ -58,6 +58,12 @@ def source_dir(r) -> str:
     return Path(r.directory).parent.name
 
 
+def basis_text(r) -> str:
+    """The basis of a problem as printed in the tables.  A problem whose model holds an assumption that the
+    source does not state (problem.json "ownerAcceptedAssumptions") says so in every table."""
+    return (r.basis or "-") + (" + owner-accepted assumption" if r.owner_accepted_assumptions else "")
+
+
 def tier_state(t) -> str:
     if not t.applies:
         return "n/a"
@@ -111,14 +117,17 @@ def evidence_section(report) -> list:
          "same kind as tier A, two computations made by this project -- plus those printed values of the source "
          "that reproduce; `derived-here` = tier A. Printed values of such a source that do NOT reproduce are kept "
          "as separate problems `<id>-vendor-printed`, quarantined. Targets *by construction* are printed numbers "
-         "the model was calibrated on (no evidence).", "",
+         "the model was calibrated on (no evidence). A basis marked `+ owner-accepted assumption` means: the "
+         "model holds a modelling assumption that the source does NOT state and that the project owner accepted "
+         "(it is quoted in section 2.1); such a problem reproduces the source's printed numbers ON that "
+         "assumption and is no independent confirmation of what was assumed.", "",
          "| source | basis | problems | passed | quarantined | failed | not run | targets of the passed problems: "
          "printed in the source | by construction | recomputed here | derived here |",
          "|---|---|---|---|---|---|---|---|---|---|---|"]
     rows, total = {}, {"printed": 0, "byConstruction": 0, "recomputed": 0, "derived": 0}
     only_recomputed = 0
     for r in report.problems:
-        key = (Path(r.directory).parent.name, r.basis or "-")
+        key = (Path(r.directory).parent.name, basis_text(r))
         row = rows.setdefault(key, {"n": 0, "passed": 0, "quarantined": 0, "failed": 0, "invalid": 0, "not-run": 0,
                                     "printed": 0, "byConstruction": 0, "recomputed": 0, "derived": 0})
         row["n"] += 1
@@ -139,6 +148,14 @@ def evidence_section(report) -> list:
           f"{total['byConstruction']} reproduced by construction, {total['recomputed']} recomputed here from a "
           f"published statement, {total['derived']} derived here. {only_recomputed} passed problem(s) with a "
           "published statement have no printed target at all (their evidence is the recomputation only).", ""]
+    assumed = [r for r in report.problems if r.owner_accepted_assumptions]
+    if assumed:
+        n_ok = sum(1 for r in assumed if r.outcome == "passed")
+        L += [f"{len(assumed)} problem(s) hold an owner-accepted modelling assumption that their source does not "
+              f"state ({n_ok} of them passed, with "
+              f"{sum(_target_kinds(r)['printed'] for r in assumed if r.outcome == 'passed')} printed targets). "
+              "Their printed targets are counted above; they are reproduced on the assumption, which they do not "
+              "confirm independently.", ""]
     return L
 
 
@@ -162,7 +179,7 @@ def library_section(report) -> list:
         mr = r.model_record
         slug = Path(r.directory).parent.name
         status = "-" if mr is None else (mr.status + (f" ({mr.quarantine['category']})" if mr.quarantine else ""))
-        L.append(f"| `{slug}/{r.id}` | {r.tier} | {r.basis} | {esc(source_text(r.source))} | {len(r.targets)} | "
+        L.append(f"| `{slug}/{r.id}` | {r.tier} | {basis_text(r)} | {esc(source_text(r.source))} | {len(r.targets)} | "
                  f"{num(r.largest_relative)} | **{r.outcome}** | {''.join(mr.tiers_passed) if mr else '-'} | {status} |")
     L.append("")
     L += ["### 2.1 Targets and tiers, problem by problem", ""]
@@ -170,7 +187,10 @@ def library_section(report) -> list:
         slug = Path(r.directory).parent.name
         L += [f"#### `{slug}/{r.id}` — {esc(r.title)}", "",
               f"Outcome: **{r.outcome}** (declared `{r.declared_status}`). Source: {esc(source_text(r.source))}. "
-              f"Basis: {r.basis}.", ""]
+              f"Basis: {basis_text(r)}.", ""]
+        for a in r.owner_accepted_assumptions:
+            L.append(f"* **owner-accepted modelling assumption (not stated by the source; this problem is no "
+                     f"independent confirmation of it)**: {esc(a)}")
         for e in r.errors:
             L.append(f"* INVALID: {esc(e)}")
         if r.outcome == "not-run":
@@ -395,6 +415,15 @@ def main(argv=None) -> int:
                      "Nothing in sections 2 and 3 about those problems can be recomputed without the database; the "
                      "model bank (section 4) and the tier-F registry (section 5) are read without it, but "
                      "the registry entries marked as needing the database cannot be recomputed either.")
+    assumed = [r for r in report.problems if r.owner_accepted_assumptions]
+    if assumed:
+        L.append(f"* **Problems on an owner-accepted modelling assumption: {len(assumed)}** "
+                 f"({sum(1 for r in assumed if r.outcome == 'passed')} passed, "
+                 f"{sum(1 for r in assumed if r.outcome == 'quarantined')} quarantined, "
+                 f"{sum(1 for r in assumed if r.outcome == 'not-run')} not run). Their model holds an assumption "
+                 "that the source does not state and that the project owner accepted; it is quoted with each "
+                 "problem in section 2.1. A passed problem of this kind reproduces the source's printed numbers on "
+                 "that assumption; it is no independent confirmation of what was assumed.")
     L += [f"* Run time of this report: {time.perf_counter() - t0:.0f} s (single BLAS thread).", ""]
     L += evidence_section(report)
     L += library_section(report) + quarantine_section(report, bank)

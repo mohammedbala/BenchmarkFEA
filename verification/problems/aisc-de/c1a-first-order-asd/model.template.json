@@ -89,8 +89,8 @@
  "materials": {
   "M": {
    "E": 23200.0,
-   "nu": 0.3,
-   "description": "0.8 x 29,000 ksi (AISC 360 C2.3 stiffness reduction, tau_b = 1)"
+   "G": 8960.0,
+   "description": "E = 0.8 x 29,000 ksi, G = 0.8 x 11,200 ksi (AISC 360-22 Section C2.3 stiffness reduction on all stiffnesses, tau_b = 1); G matters only through the shear deformation, an owner-accepted assumption that the source does not state"
   }
  },
  "sections": {
@@ -184,7 +184,7 @@
   }
  },
  "analysis": {
-  "shearDeformation": false,
+  "shearDeformation": true,
   "resultStations": 3
  }
 }

@@ -140,11 +140,13 @@ class Library:
         self.here, self.slug, self.problems = Path(here), slug, {}
 
     def add(self, pid, title, source, analysis, mdl, targets, *, basis="published", tier="B", diagnosis=None,
-            limits="", shapes_database=False):
+            limits="", shapes_database=False, assumptions=None):
         """``shapes_database=True``: the model names standard shapes (sections of type "standard").  It is
         written as model.template.json, not model.json: the numbers of the shapes are not in the
         repository, the engine completes the model at run time from the user's own shapes database, and
-        without that database the problem is reported as "not run" (benchfea.verify.problems)."""
+        without that database the problem is reported as "not run" (benchfea.verify.problems).
+        ``assumptions``: modelling assumptions that the source does not state and that the project owner
+        accepted (problem.json "ownerAcceptedAssumptions"; printed with the outcome of the problem)."""
         if pid in self.problems:
             raise ValueError("duplicate problem id " + pid)
         named = [k for k, v in mdl["sections"].items() if v.get("type") == "standard"]
@@ -158,6 +160,8 @@ class Library:
             p["quarantine"] = {"diagnosis": diagnosis}
         if limits:
             p["limitsNote"] = limits
+        if assumptions:
+            p["ownerAcceptedAssumptions"] = list(assumptions)
         mdl = dict(mdl)
         mdl["name"] = f"{self.slug}/{pid}"
         self.problems[pid] = (p, mdl)

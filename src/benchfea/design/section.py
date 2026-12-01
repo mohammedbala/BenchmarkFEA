@@ -31,6 +31,7 @@ section          design view
                  HSS with Ht, B -> rectangular HSS: t = listed ``tdes``,
                  listed flat widths h, b and ratios h/tdes, b/tdes.
                  HSS/PIPE with OD -> round HSS: t = ``tdes``, listed D/t.
+                 Both: the listed HSS torsional constant C (H3.1).
 ``I``            fillet radius r > 0 -> rolled I-shape, h = d - 2 tf - 2 r;
                  r = 0 (or absent) -> built-up welded I-shape, h = d - 2 tf.
 ``box``          box section (built-up, sharp corners): clear widths
@@ -83,6 +84,9 @@ class DesignSection:
     Zx: float | None = None
     Sy: float | None = None           # minor axis
     Zy: float | None = None
+    # --- torsion (AISC 360-22 H3.1): HSS torsional constant when it is GIVEN (listed); None = not given
+    # (the torsion check then derives it from the dimensions and cites the formula)
+    C: float | None = None
 
     # ------------------------------------------------------------------ reporting
     def source(self, name: str) -> str:
@@ -92,7 +96,7 @@ class DesignSection:
         """{name: (value, dimension, source)} for section values / dimensions."""
         dim = {"A": "length^2", "Ix": "length^4", "Iy": "length^4", "J": "length^4", "Cw": "length^6",
                "fabrication": "n/a", "shape": "n/a", "Sx": "length^3", "Zx": "length^3", "Sy": "length^3",
-               "Zy": "length^3"}
+               "Zy": "length^3", "C": "length^3"}
         out = {}
         for n in names:
             v = self.dims[n] if n in self.dims else getattr(self, n)
@@ -181,8 +185,11 @@ class DesignSection:
                     b_ratio: float | None = None, source: str = "given", id: str = "",
                     sources: dict | None = None, notes: tuple = (), Sx: float | None = None,
                     Zx: float | None = None, Sy: float | None = None,
-                    Zy: float | None = None) -> "DesignSection":
+                    Zy: float | None = None, C: float | None = None) -> "DesignSection":
         """Rectangular HSS (``kind="rectHSS"``) or built-up box section (``kind="box"``).
+
+        ``C`` = HSS torsional constant (AISC 360-22 H3.1) when it is given (a listed value); else the
+        torsion check derives it from H, B, t.
 
         ``H`` = outside depth (along local y), ``B`` = outside width (along local z),
         ``t`` = DESIGN wall thickness (AISC 360-22 B4.2 -- an input; no factor is applied).
@@ -210,15 +217,17 @@ class DesignSection:
         dims = {k: v for k, v in (("H", H), ("B", B), ("t", t)) if v is not None}
         return DesignSection(kind, id, "", A, Ix, Iy, rx, ry, J, 0.0, None, dims,
                              {"wall_y": wall("wall_y", h, H, h_ratio, "h"),
-                              "wall_z": wall("wall_z", b, B, b_ratio, "b")}, src, tuple(notes), Sx, Zx, Sy, Zy)
+                              "wall_z": wall("wall_z", b, B, b_ratio, "b")}, src, tuple(notes), Sx, Zx, Sy, Zy, C)
 
     @staticmethod
     def round_hss(*, A: float, D: float | None = None, t: float | None = None, I: float | None = None,
                   r: float | None = None, J: float | None = None, ratio: float | None = None,
                   source: str = "given", id: str = "", sources: dict | None = None,
-                  notes: tuple = (), S: float | None = None, Z: float | None = None) -> "DesignSection":
+                  notes: tuple = (), S: float | None = None, Z: float | None = None,
+                  C: float | None = None) -> "DesignSection":
         """Round HSS / pipe. ``t`` = DESIGN wall thickness (B4.2, an input); ``ratio`` = D/t as given;
-        ``S``, ``Z`` = elastic / plastic section modulus (any axis)."""
+        ``S``, ``Z`` = elastic / plastic section modulus (any axis); ``C`` = HSS torsional constant
+        (H3.1) when it is given (a listed value), else the torsion check derives it from D, t."""
         src = {"*": source, **(sources or {})}
         I, r = _inertia(A, I, r), _radius(A, I, r)
         if ratio is not None:
@@ -230,7 +239,7 @@ class DesignSection:
             w = PlateElement("wall", None, D, t, 1, "D and t (or D/t) not given", "missing")
         dims = {k: v for k, v in (("D", D), ("t", t)) if v is not None}
         return DesignSection(ROUND_HSS, id, "", A, I, I, r, r, J, 0.0, None, dims, {"wall": w}, src, tuple(notes),
-                             S, Z, S, Z)
+                             S, Z, S, Z, C)
 
     # ------------------------------------------------------------------ from the model
     @staticmethod
@@ -283,7 +292,8 @@ def _from_database_shape(section, common: dict, moduli: dict) -> "DesignSection"
     The checks use the values LISTED in the user's shapes database wherever it lists them -- as the
     AISC Design Examples do -- and say so in the provenance of every input: A, Ix, Iy, Zx, Zy, Sx, Sy,
     J, Cw, rx, ry; for I-shapes rts, ho, bf/2tf, h/tw; for rectangular HSS the flat widths h, b and
-    h/tdes, b/tdes with the design wall thickness tdes; for round HSS and pipe D/t, OD and tdes.
+    h/tdes, b/tdes with the design wall thickness tdes; for round HSS and pipe D/t, OD and tdes; for
+    both kinds of HSS the torsional constant C of AISC 360-22 H3.1.
     Computed from listed values: the web depth of an I-shape, h = (listed h/tw) tw.  A property
     replaced by ``overrides`` in the input file is reported as overridden, and a listed value that
     depends on it (rx, ry, rts) is then not used.
@@ -334,7 +344,8 @@ def _from_database_shape(section, common: dict, moduli: dict) -> "DesignSection"
                 extra[f"{key}_ratio"] = tab[ratio_col]
                 sources[f"{key}_ratio"] = listed
         return DesignSection.rectangular(RECT_HSS, H=dm["H"], B=dm["B"], t=dm["t"], rx=tab.get("rx"),
-                                         ry=tab.get("ry"), sources=sources, notes=tuple(notes), **extra,
+                                         ry=tab.get("ry"), C=tab.get("C"), sources=sources, notes=tuple(notes),
+                                         **extra,
                                          **common, **moduli)
     if fam == "pipe":
         notes.append("t is the design wall thickness tdes listed in the shapes database (AISC 360-22 B4.2)")
@@ -342,8 +353,8 @@ def _from_database_shape(section, common: dict, moduli: dict) -> "DesignSection"
         if tab.get("D/t") is not None:
             sources["ratio"] = listed
         return DesignSection.round_hss(D=dm["D"], t=dm["t"], I=section.Iz, r=tab.get("rx"),
-                                       ratio=tab.get("D/t"), sources=sources, notes=tuple(notes),
-                                       S=section.Sz, Z=section.Zz, **common)
+                                       ratio=tab.get("D/t"), C=tab.get("C"), sources=sources,
+                                       notes=tuple(notes), S=section.Sz, Z=section.Zz, **common)
     return DesignSection.unsupported(
         f"section {sid!r} (database shape type {fam!r}) is outside the implemented scope (doubly symmetric "
         "I-shapes, rectangular HSS / box sections, round HSS / pipe)", sid, section.A, section.Iz, section.Iy,

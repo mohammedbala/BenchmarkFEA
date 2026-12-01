@@ -81,6 +81,7 @@ UNITS: dict[str, tuple[int, float]] = {
     "Zx": (3, 1e3), "Sx": (3, 1e3), "Zy": (3, 1e3), "Sy": (3, 1e3),
     "Ix": (4, 1e6), "Iy": (4, 1e6), "J": (4, 1e3),
     "Cw": (6, 1e9),
+    "C": (3, 1e3),                          # HSS torsional constant (AISC 360-22 H3.1)
 }
 WEIGHT = "W"                               # lb/ft (US block), kg/m (SI block)
 NUMERIC_COLUMNS = (WEIGHT, *UNITS)

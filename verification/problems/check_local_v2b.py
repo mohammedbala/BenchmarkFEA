@@ -134,14 +134,15 @@ def table(dirs) -> None:
         if spec.requires_shapes_database and database_absent():
             raise SystemExit(f"--table: {d.parent.name}/{spec.id} requires the shapes database, which is absent; "
                              "the index of a README is written from actual runs only")
+        basis = spec.basis + (" + owner-accepted assumption" if spec.owner_accepted_assumptions else "")
         try:
             _, _, rows = run(d)
         except ModelInvalid:
-            print(f"| `{spec.id}` | {where} | {spec.title} | {spec.basis} | {len(spec.targets)} | "
+            print(f"| `{spec.id}` | {where} | {spec.title} | {basis} | {len(spec.targets)} | "
                   f"- | - | - | {spec.status} (the engine refuses the model) |")
             continue
         rel = max((r.relative for r in rows if r.relative is not None), default=0.0)
-        print(f"| `{spec.id}` | {where} | {spec.title} | {spec.basis} | {len(rows)} | "
+        print(f"| `{spec.id}` | {where} | {spec.title} | {basis} | {len(rows)} | "
               f"{sum(not r.passed for r in rows)} | {rel:.1e} | {max(ratio(r) for r in rows):.2f} | {spec.status} |")
 
 

@@ -16,3 +16,6 @@ aisc-shapes-database*
 /out/
 /*.results.json
 /*.design.json
+
+# Private validation sets built from material that may not be redistributed
+verification/private/

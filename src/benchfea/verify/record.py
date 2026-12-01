@@ -191,6 +191,10 @@ class ProblemRecord:
     limits_note: str = ""
     requires: list = field(default_factory=list)       # [] or ["shapes-database"]
     not_run_reason: str = ""
+    #: modelling assumptions the source does not state, accepted by the project owner (problem.json
+    #: "ownerAcceptedAssumptions"); printed with the outcome.  A problem that passes with one reproduces the
+    #: source ON that assumption and is no independent confirmation of what was assumed.
+    owner_accepted_assumptions: list = field(default_factory=list)
 
     @property
     def cross_checked(self) -> bool | None:
@@ -210,7 +214,8 @@ class ProblemRecord:
              "targets": [t.to_dict() for t in self.targets], "largestRelativeDifference": self.largest_relative,
              "failures": list(self.failures), "quarantine": _clean(self.quarantine), "errors": list(self.errors),
              "notes": list(self.notes), "limitsNote": self.limits_note, "requires": list(self.requires),
-             "notRunReason": self.not_run_reason, "crossChecked": self.cross_checked,
+             "notRunReason": self.not_run_reason,
+             "ownerAcceptedAssumptions": list(self.owner_accepted_assumptions), "crossChecked": self.cross_checked,
              "modelRecord": None if self.model_record is None else self.model_record.to_dict(volatile, reference)}
         if volatile:
             d["seconds"] = round(self.seconds, 4)

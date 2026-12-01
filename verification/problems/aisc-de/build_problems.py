@@ -10,27 +10,50 @@ second-order drift, column top moments, base shears and vertical reactions, for 
 
 Nothing of the source is reproduced; input data and the printed results are given with their location.
 
-What the source gives and what it does not (the reason for the status of these problems, see README.md):
+What the source gives and what it does not (see README.md):
 
 given      geometry, loads, E (29,000 ksi is used in the examples' own evaluations), the shapes by name
            (W12x65 columns, W18x40 beam), W12x65: Ag = 19.1 in^2 and Ix = 533 in^4, W18x40: Ix = 612 in^4,
            the stiffness factor (0.8 in C.1A, 1.0 in C.1B/C.1C), the statement that the software accounts
            for P-Delta and P-delta;
 NOT given  the area of the W18x40, the properties of the leaning column and of its link, whether the
-           software includes axial and shear deformation, the shear areas.
+           software includes axial and shear deformation, the shear areas, the shear modulus.
 
-Model here ("the model as the source states it"): the two shapes BY NAME (sections of type "standard").
-Their properties - A and I_x of both, including the area of the W18x40 that the source does not print -
-come at run time from the user's own copy of the AISC Shapes Database v16.0 (docs/SHAPES_DATABASE.md);
-no value of the database is written here or in any file of this directory.  Each problem therefore holds
-a ``model.template.json`` (an input file that names the shapes) instead of a ``model.json``; without the
-database the problem is reported as "not run".  Axial deformation of columns and beam with the listed
-areas; link and leaning column axially rigid (area 1e5 in^2; not given by the source); NO shear
-deformation (the source does not say that its software includes it, and gives no shear area).  The beam
-shortens, so the drifts at grid lines B and C differ slightly: the target "average of the drifts at B and
-C" of the source is the horizontal displacement of the beam at midspan (the axial force of the beam is
-constant, its axial displacement varies linearly, so the midspan value IS the average of the two ends).
-Plane problem: the out-of-plane DOFs of all nodes are held.
+Model here: the two shapes BY NAME (sections of type "standard").  Their properties - A and I_x of both,
+including the area of the W18x40 that the source does not print - come at run time from the user's own
+copy of the AISC Shapes Database v16.0 (docs/SHAPES_DATABASE.md); no value of the database is written
+here or in any file of this directory.  Each problem therefore holds a ``model.template.json`` (an input
+file that names the shapes) instead of a ``model.json``; without the database the problem is reported as
+"not run".  Axial deformation of columns and beam with the listed areas; link and leaning column axially
+rigid (area 1e5 in^2; not given by the source).
+
+SHEAR DEFORMATION IS INCLUDED - AN ASSUMPTION ACCEPTED BY THE PROJECT OWNER, NOT A STATEMENT OF THE SOURCE.
+The source does not say that its software includes shear deformation and gives no shear area and no shear
+modulus.  Without shear deformation the model is about 2 % stiffer than the source's printed first-order
+results (README.md); with it the first-order results come to the printed numbers.  The project owner
+therefore decided to accept shear deformation in these frames.  What is entered:
+
+* shear area: the engine's labelled definition for a named I-shape, A_sy = d t_w (overall depth times web
+  thickness, both from the user's shapes database, which lists no shear area);
+* shear modulus: G = 11,200 ksi, the value AISC 360-22 states for steel (Section E4, definition under
+  Eq. E4-7).  In Example C.1A, G is multiplied by 0.8 like E (AISC 360-22 Section C2.3(a): the factor 0.80
+  is applied to all stiffnesses that are considered to contribute to the stability of the structure).
+
+Every problem carries this in ``ownerAcceptedAssumptions`` of its problem.json (ASSUMPTIONS below), which
+``benchfea verify`` and the verification report print with the outcome.  Because the assumption was
+accepted BECAUSE it reproduces the first-order numbers, these problems are no independent confirmation of
+the engine's shear deformation or of its shear-area definition.  (AISC 360-22 Section C2.1(a) requires
+that an analysis for stability design "consider" shear deformations; its Commentary adds that "consider"
+does not mean "include".  That is why the assumption is plausible; it does not make it a statement of the
+example.)
+
+The beam shortens, so the drifts at grid lines B and C differ slightly: the target "average of the drifts
+at B and C" of the source is the horizontal displacement of the beam at midspan (the axial force of the
+beam is constant, its axial displacement varies linearly, so the midspan value IS the average of the two
+ends).  Plane problem: the out-of-plane DOFs of all nodes are held.
+
+Status of a problem: active when every printed target passes at half a unit of its last printed digit on
+this model, otherwise quarantined with the measured diagnosis of quarantine.py.  Nothing is tuned.
 
 ASD: the source analyses at 1.6 times the ASD loads and prints reactions and moments divided by 1.6 and
 the drift undivided; the targets are 1.6 x the printed reactions and moments (C.1A, C.1B).  In C.1C the
@@ -53,8 +76,22 @@ WORK = ("American Institute of Steel Construction, Companion to the AISC Steel C
 NOTES = ("input data and targets read on the cited pages and figures; nothing of the source is reproduced. The "
          "source's results are output of unnamed analysis software; the area of the W18x40 (taken here from the "
          "user's AISC Shapes Database v16.0 at run time, by the name of the shape), the leaning column and link "
-         "properties and the treatment of axial and shear deformation are not stated (see analysis)")
+         "properties and the treatment of axial and shear deformation are not stated (see analysis and "
+         "ownerAcceptedAssumptions)")
 H, SPAN, E = 240.0, 360.0, 29000.0
+G_STEEL = 11200.0                 # ksi; AISC 360-22 Section E4 (definition of G under Eq. E4-7)
+#: problem.json "ownerAcceptedAssumptions" of every problem of this directory
+ASSUMPTIONS = [
+    "Shear deformation of the two columns and of the beam is included in the model. The source does not state "
+    "that its analysis software includes shear deformation, and it gives no shear area and no shear modulus. "
+    "Entered here: shear area A_sy = d t_w (overall depth times web thickness of the named shape, from the user's "
+    "shapes database; the engine's labelled definition, the database lists no shear area) and G = 11,200 ksi "
+    "(the value AISC 360-22 Section E4 states for steel), multiplied by the same stiffness factor as E.",
+    "The project owner accepted this assumption because it brings the first-order results of the model to the "
+    "source's printed numbers (without shear deformation the first-order drift is 1.8 % to 2.2 % smaller than "
+    "printed). The problem therefore reproduces the source ON this assumption; it is NOT an independent "
+    "confirmation of the engine's shear deformation or of the shear-area definition d t_w.",
+]
 A_RIGID = 1.0e5
 
 # example -> case -> data.  w kip/ft, P kips (column loads), lean kips, N kip (lateral);
@@ -114,12 +151,15 @@ def frame_model(ex, case, order):
         members["link"] = {"type": "truss", "i": "C1", "j": "L1", "section": "rigid", "material": "M"}
         loads.append({"type": "nodal", "node": "L1", "Fy": -float(d["lean"])})
     return model("", ("kip", "in"), "Y", nodes, supports,
-                 {"M": {"E": k * E, "nu": 0.3,
-                        "description": f"{k:g} x 29,000 ksi" + (" (AISC 360 C2.3 stiffness reduction, tau_b = 1)"
-                                                               if k != 1.0 else "")}},
+                 {"M": {"E": k * E, "G": k * G_STEEL,
+                        "description": (f"E = {k:g} x 29,000 ksi, G = {k:g} x 11,200 ksi (AISC 360-22 Section C2.3 "
+                                        "stiffness reduction on all stiffnesses, tau_b = 1)" if k != 1.0 else
+                                        "E = 29,000 ksi; G = 11,200 ksi (AISC 360-22 Section E4)")
+                        + "; G matters only through the shear deformation, an owner-accepted assumption that the "
+                          "source does not state"}},
                  sections, members, {"L": {"loads": loads}},
                  {"C": {"factors": {"L": 1.0}, "analysisType": "firstOrder" if order == "first" else "secondOrder"}},
-                 analysis={"shearDeformation": False, "resultStations": 3})
+                 analysis={"shearDeformation": True, "resultStations": 3})
 
 
 def targets(ex, case, order):
@@ -164,26 +204,30 @@ def build(lib):
                     "of the W18x40, and no area of the W18x40); " + ("a pin-ended leaning column linked to column C by a pin-ended bar at roof level "
                                      "(30 ft to the right; the distance does not matter for rigid bars); "
                                      if X["lean"] else "no leaning column in the model of this example; ")
-                    + f"E = 29,000 ksi x {X['k']:g}. Loads: {loadtxt}. "
+                    + f"E = 29,000 ksi x {X['k']:g}, G = 11,200 ksi x {X['k']:g}. Loads: {loadtxt}. "
                     + ("First-order analysis. " if order == "first" else
                        "Second-order analysis (the engine's members carry the exact stability functions: P-Delta and "
                        "P-delta). ")
                     + "Plane frame in the global X-Y plane (Y vertical), out-of-plane DOFs of all nodes held (the "
                       "source's analysis is plane). NOT given by the source and chosen here: link and leaning column "
-                      "axially rigid (A = 1e5 in^2); no shear deformation (the source states neither that its "
-                      "software includes it nor a shear area). The source's results are output of unnamed software.")
+                      "axially rigid (A = 1e5 in^2). NOT stated by the source and accepted by the project owner: "
+                      "shear deformation of columns and beam, with A_sy = d t_w and G as above (see "
+                      "ownerAcceptedAssumptions; without it the model is about 2 % stiffer than the printed "
+                      "first-order results). The source's results are output of unnamed software.")
                 lib.add(pid, f"AISC Design Example {ex[:2].upper()}.{ex[2:].upper()}: {order}-order frame results, "
                              f"{case.upper()}",
                         {"work": WORK, "edition": "Version 16.0 (2023)",
                          "location": f"{X['title'].split(' (')[0]}, {X['figs'][order]}, {case.upper()} column",
                          "pages": X["pages"], "notes": NOTES},
                         analysis, frame_model(ex, case, order), targets(ex, case, order),
-                        diagnosis=QUARANTINE.get(pid), shapes_database=True,
+                        diagnosis=QUARANTINE.get(pid), shapes_database=True, assumptions=ASSUMPTIONS,
                         limits="Requires the user's AISC Shapes Database v16.0 (the source names the shapes and does "
-                               "not print every property); without it the problem is not run. The source does not "
-                               "state the leaning column / link properties or the treatment of axial and shear "
-                               "deformation in its software; see README.md for the measured influence of the choices "
-                               "made here.")
+                               "not print every property); without it the problem is not run. The model includes "
+                               "shear deformation, which the source does not state: an assumption accepted by the "
+                               "project owner because it reproduces the first-order results, so this problem does "
+                               "not confirm the engine's shear deformation or shear-area definition independently. "
+                               "The source does not state the leaning column / link properties either; see README.md "
+                               "for the measured influence of the choices made here.")
     unknown = set(QUARANTINE) - set(lib.problems)
     if unknown:
         raise SystemExit("quarantine.py names unknown problems: " + ", ".join(sorted(unknown)))
