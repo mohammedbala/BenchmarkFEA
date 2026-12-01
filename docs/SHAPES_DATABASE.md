@@ -90,6 +90,7 @@ Units, as the `Readme` sheet states them:
 | lengths | `d`, `bf`, `tw`, `tf`, `kdes`, `k1`, `T`, `ho`, `rts`, `rx`, `ry`, `Ht`, `B`, `h`, `b`, `OD`, `ID`, `tnom`, `tdes` | in. | mm |
 | area | `A` | in.² | mm² |
 | section moduli | `Zx`, `Sx`, `Zy`, `Sy` | in.³ | 10³ mm³ |
+| HSS torsional constant | `C` | in.³ | 10³ mm³ |
 | moments of inertia | `Ix`, `Iy` | in.⁴ | 10⁶ mm⁴ |
 | torsion constant | `J` | in.⁴ | 10³ mm⁴ |
 | warping constant | `Cw` | in.⁶ | 10⁹ mm⁶ |
@@ -126,6 +127,7 @@ Engine axes: the AISC x-x axis is the member's local z (`Iz`, `Sz`, `Zz`), the y
 | `rx`, `ry` | radii of gyration | design `rx`, `ry` | design: E2, E3, D1, F2 (L_p), F7 |
 | `J` | torsion constant | `J` | analysis (uniform torsion); design: F2, F7, E4 |
 | `Cw` | warping constant | `Cw` | design: E4; Eq. F2-7 only if `rts` is not used |
+| `C` | HSS torsional constant | design `C` (HSS and pipe only) | design: H3.1 (Eq. H3-1). Read since Section H3 was implemented; not part of the comparison of section 6 |
 | `rts` | effective radius of gyration | design `rts` | design: F2.2 (Eq. F2-4, F2-6) |
 | `ho` | distance between the flange centroids | design `ho` | design: F2.2 |
 | `Ht`, `B` | overall depth (longer wall) and overall width (shorter wall) of a rectangular HSS | `dims.H`, `dims.B` | design: F7, G4; shear area |
@@ -170,8 +172,8 @@ input in the design output reads `section:<id> = <label>; tabulated: AISC Shapes
 | Shape | Taken as listed | Computed from listed values |
 |---|---|---|
 | W, M, S, HP (checked as rolled doubly symmetric I-shapes) | `A`, `Ix`, `Iy`, `Zx`, `Zy`, `Sx`, `Sy`, `rx`, `ry`, `J`, `Cw`, `rts`, `ho`, `bf/2tf`, `h/tw`, `d`, `bf`, `tf`, `tw` | web depth h = (`h/tw`)·t_w; web area d·t_w |
-| rectangular and square HSS | `A`, `Ix`, `Iy`, `Zx`, `Zy`, `Sx`, `Sy`, `rx`, `ry`, `J`, `Ht`, `B`, `tdes`, the flat widths `h`, `b`, `h/tdes`, `b/tdes` | – |
-| round HSS, pipe | `A`, `Ix`, `Zx`, `Sx`, `rx`, `J`, `OD`, `tdes`, `D/t` | – |
+| rectangular and square HSS | `A`, `Ix`, `Iy`, `Zx`, `Zy`, `Sx`, `Sy`, `rx`, `ry`, `J`, `C`, `Ht`, `B`, `tdes`, the flat widths `h`, `b`, `h/tdes`, `b/tdes` | – |
+| round HSS, pipe | `A`, `Ix`, `Zx`, `Sx`, `rx`, `J`, `C`, `OD`, `tdes`, `D/t` | – |
 
 Consequences worth knowing:
 

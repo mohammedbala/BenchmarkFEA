@@ -34,7 +34,7 @@ G1: phi_v = 0.90 (LRFD), Omega_v = 1.67 (ASD), except G2.1(a).
 Each direction is checked on its own (Chapter G has no interaction between
 shear in two directions for I-shapes and rectangular sections).  Not used:
 tension field action (G2.2, G2.3), transverse stiffeners (G2.4), G3, G7 (web
-openings), torsion (H3).
+openings).  Torsion: h_combined (H3).
 """
 from __future__ import annotations
 

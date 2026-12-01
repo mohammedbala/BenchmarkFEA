@@ -36,7 +36,13 @@ centroidal axes (∫y dA = ∫z dA = ∫yz dA = 0):
 
 Shear strains of the axis: `γxy = v′ − θz`, `γxz = w′ + θy`; with the shear
 areas `Asy, Asz`: `Vy = G Asy (v′ − θz)`, `Vz = G Asz (w′ + θy)`. Torsion
-(uniform, St. Venant): `T = GJ θx′`. Hence the kinematic–elastic equations
+(uniform, St. Venant): `T = GJ θx′`. There is no warping degree of freedom:
+the member has no bimoment and no warping torque, and the torsional moment it
+reports is carried by St. Venant shear stresses alone. For a closed section
+(pipe, hollow section) that is the actual state of stress; for an open
+section (I-shape) it is not, which is why the design module does not check
+torsion in such members ([LIMITS.md](../LIMITS.md) 3.4, AISC 360-22 H3.3).
+Hence the kinematic–elastic equations
 
     u′ = N / EA                 θx′ = T / GJ
     θz′ = Mz / EIz              v′ = θz + Vy / (G Asy)

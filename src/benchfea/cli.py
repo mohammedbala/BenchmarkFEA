@@ -283,6 +283,53 @@ def _verify(args) -> int:
                 + (f"; ON {len(r.owner_accepted_assumptions)} OWNER-ACCEPTED ASSUMPTION(S) the source does not state"
                    if r.owner_accepted_assumptions else ""))
 
+    private = getattr(args, "private", None)                     # None: not asked; "": default places; else a directory
+    if private is not None and args.target:
+        print("benchfea verify --private: use it alone, with a directory of its own (--private DIR), or with "
+              "--all; one problem of a private set is run by naming its directory", file=sys.stderr)
+        return 2
+    if private is not None:
+        # Private validation sets (docs/VERIFICATION.md, "Private validation sets"): never run unless asked for,
+        # reported in a block of their own, never written into a document of the repository.
+        roots = [Path(private)] if private else V.private_roots()
+        if not roots or not all(r.is_dir() for r in roots):
+            print("benchfea verify --private: no private validation set found (verification/private/, the "
+                  f"directories of {V.ENV_PRIVATE}, or the directory given)", file=sys.stderr)
+            return 2
+        public = None
+        if args.all:
+            if V.library_root() is None:
+                print("benchfea verify --all: no verification/problems directory found from here", file=sys.stderr)
+                return 2
+            if not args.json:
+                print("Published library (verification/problems):")
+            public = V.verify_library(None, tiers=args.tiers, budget=args.budget,
+                                      progress=None if args.json else (lambda r: print(problem_line(r), flush=True)))
+        if not args.json:
+            print("PRIVATE validation set(s) - not part of the repository, not part of the published library:")
+        reports = V.verify_private(roots, tiers=args.tiers, budget=args.budget,
+                                   progress=None if args.json else (lambda r: print(problem_line(r), flush=True)))
+        if args.json:
+            emit({"library": None if public is None else public.to_dict(),
+                  "private": [rep.to_dict() for rep in reports]})
+        else:
+            for rep in reports:
+                for r in rep.problems:
+                    for text in r.failures + r.errors:
+                        print(f"  {r.id}: {text}")
+            for label, rep in ([("published library", public)] if public is not None else []) + \
+                    [(f"private set {rep.root}", rep) for rep in reports]:
+                c = rep.counts()
+                print(f"{label}: {len(rep.problems)} problem(s): {c['passed']} passed, {c['failed']} FAILED, "
+                      f"{c['quarantined']} quarantined, {c['invalid']} invalid, {c['not-run']} not run "
+                      f"({rep.seconds:.1f} s)")
+            print("The outcomes of a private set are a check made by its holder; they are not part of what "
+                  "'verified' means for the published library.")
+            print(V.MEANING)
+        every = reports + ([public] if public is not None else [])
+        if not any(rep.problems for rep in reports):
+            return 2
+        return 0 if all(rep.ok for rep in every) else 5
     if args.all or (args.target and Path(args.target).is_dir() and not (Path(args.target) / "problem.json").is_file()):
         root = args.target if args.target else None
         if root is None and V.library_root() is None:
@@ -653,6 +700,10 @@ def build_parser() -> argparse.ArgumentParser:
             p.add_argument("target", nargs="?", help="model file (.json, .yaml), a problem directory of the "
                                                      "verification library, or a library directory")
             p.add_argument("--all", action="store_true", help="verify every problem of verification/problems")
+            p.add_argument("--private", nargs="?", const="", default=None, metavar="DIR",
+                           help="run the private validation set(s): DIR, or without DIR verification/private/ and "
+                                "the directories of BENCHFEA_PRIVATE_PROBLEMS. Never run otherwise; with --all the "
+                                "published library is run as well and reported separately")
             p.add_argument("--design", action="store_true",
                            help="the reference solution includes the design results (tier F applies)")
             p.add_argument("--tiers", default="all",

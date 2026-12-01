@@ -40,7 +40,9 @@ def model_data(shape, length, *, Fy, Fu=None, method="LRFD", loads=None, design=
     ``loads`` (all optional): ``w_major`` / ``w_minor`` uniform load (kip/in., magnitude) bending the member
     about its major / minor axis; ``points_major``: [(relative position, kip)]; ``axial``: force at the
     roller end, tension positive; ``M_major`` / ``M_minor``: equal and opposite end moments (kip-in., a
-    uniform moment diagram).  ``service``: the same keys, a serviceability combination.
+    uniform moment diagram); ``torque``: torsional moment (kip-in.) applied at the roller end, where the
+    twist is free (the twist is held at A: a constant torsional moment along the member).
+    ``service``: the same keys, a serviceability combination.
     ``design``: the design variables of the member (Lb, Cb, Kx, bracing, An, U, ...).
     """
     def case(spec):
@@ -53,6 +55,8 @@ def model_data(shape, length, *, Fy, Fu=None, method="LRFD", loads=None, design=
             out.append({"type": "memberPoint", "member": "m", "direction": "Z", "value": -p, "position": rel})
         if spec.get("axial"):
             out.append({"type": "nodal", "node": "B", "Fx": spec["axial"]})
+        if spec.get("torque"):
+            out.append({"type": "nodal", "node": "B", "Mx": spec["torque"]})
         for key, comp in (("M_major", "My"), ("M_minor", "Mz")):
             if spec.get(key):
                 out.append({"type": "nodal", "node": "A", comp: spec[key]})

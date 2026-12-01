@@ -12,6 +12,8 @@ A reference solution is "verified" only if it passed every tier that applies; th
 """
 from .pipeline import software_versions, verify_model
 from .policy import POLICY, printed_precision_tolerance
+from .private import (ENV_PRIVATE, PrivateContentError, assert_public, count_private_problems, is_private,
+                      private_roots, verify_private)
 from .problems import (EXTRACTORS, ProblemError, ProblemSpec, find_problems, library_root, load_problem,
                        verify_library, verify_problem)
 from .record import (MEANING, QUARANTINED, REFUSED, TIERS, VERIFIED, LibraryReport, ProblemRecord, TargetResult,
@@ -23,4 +25,5 @@ __all__ = ["verify_model", "verify_problem", "verify_library", "VerificationReco
            "TargetResult", "LibraryReport", "VERIFIED", "QUARANTINED", "REFUSED", "TIERS", "MEANING", "POLICY",
            "printed_precision_tolerance", "ForeignCache", "load_problem", "find_problems", "library_root",
            "ProblemSpec", "ProblemError", "EXTRACTORS", "software_versions", "coverage_registry", "item_coverage",
-           "clause_items", "coverage_digest"]
+           "clause_items", "coverage_digest", "ENV_PRIVATE", "PrivateContentError", "assert_public",
+           "count_private_problems", "is_private", "private_roots", "verify_private"]

@@ -76,7 +76,7 @@ Tolerance unchanged: half a unit in the last printed digit of every number.
 
 | problems | result on the model with shear deformation | status |
 |---|---|---|
-| `c1a-first-order-lrfd`, `c1a-first-order-asd`, `c1b-first-order-lrfd`, `c1c-first-order-lrfd`, `c1c-first-order-asd` | all 7 printed targets reproduced (largest difference 0.88 times the tolerance) | active |
+| `c1a-first-order-lrfd`, `c1a-first-order-asd`, `c1b-first-order-lrfd`, `c1c-first-order-lrfd`, `c1c-first-order-asd` | all 7 printed targets reproduced (largest difference 0.90 times the tolerance) | active |
 | `c1b-first-order-asd` | 6 of 7 reproduced; the drift is 0.154489 in against the printed 0.155 in: 1.02 times the tolerance | quarantined |
 | `c1a-second-order-lrfd`, `c1a-second-order-asd`, `c1b-second-order-lrfd`, `c1b-second-order-asd` | 2, 5, 5 and 4 of 7 missed; second-order drift 2.5 % to 3.9 % larger than printed | quarantined |
 

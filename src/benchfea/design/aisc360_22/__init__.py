@@ -11,8 +11,11 @@ module               content
 ``e_compression``     E2 (advisory), E3, E4 (Eq. E4-2), E7
 ``g_shear``           G2.1, G4, G5, G6
 ``f_flexure``         F1 (Cb), F2, F3, F6, F7, F8
-``h_combined``        H1.1, H1.2 (Eq. H1-1a/b); torsion screening (H3 is
-                      not implemented); formulas of App. 8.1.2 (B1)
+``h_combined``        H1.1, H1.2 (Eq. H1-1a/b); H3.1, H3.2 (torsion of round
+                      and rectangular HSS, Eq. H3-1 to H3-6); torsion of
+                      other members is outside the scope (H3.3 is not
+                      implemented: engine screening rule); formulas of
+                      App. 8.1.2 (B1)
 ``serviceability``    deflection limits of the user (Chapter L has none)
 ==================== ====================================================
 

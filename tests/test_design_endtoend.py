@@ -839,10 +839,56 @@ def test_h4_w10x33_compression_and_biaxial_flexure_second_order(method):
     assert h.passed
 
 
+@pytest.mark.parametrize("method,key,load", [("LRFD", "phiTn", "Tu_kipin"), ("ASD", "Tn_over_Omega", "Ta_kipin")])
+def test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant(method, key, load):
+    """Example H.5A (H-16): HSS6x4x1/4: h/t = 22.8 <= 2.45 sqrt(E/Fy) = 59.0, Fcr = 30.0 ksi (Eq. H3-3),
+    Tn = Fcr C = 303 kip-in. (Eq. H3-1), 273 / 181 kip-in., with h/t and the HSS torsional constant C as the
+    user's database lists them.  The member carries a torsional moment at its end (the example has no load)."""
+    x = example("H.5A")
+    g, p = x["inputs"], x["printed"]
+    r = run(x["shape"], g["L_ft"] * FT, Fy=x["Fy"], method=method, loads={"torque": g[load]})
+    c = r.check(hc.NAME_T)
+    assert c.status == "ok" and "H3.1(b), Eq. H3-1, H3-3" in c.clause and "C-H3-3" not in c.clause
+    _listed(r, c, "C")
+    assert_printed(_listed(r, c, "h/t"), p["h_t"], "H.5A h/t")
+    assert_printed(r.detail(c, "2.45 sqrt(E/Fy)"), p["limit_2_45"], "H.5A 2.45 sqrt(E/Fy)")
+    assert_printed(r.detail(c, "Fcr (Eq. H3-3)"), p["Fcr"], "H.5A Fcr")
+    _nom(r, c, p["Tn"], "H.5A Tn")
+    _cap(r, c, p[key], f"H.5A {method}")
+    assert r.demand(c) == pytest.approx(g[load], rel=1e-9)             # the torsional moment applied
+    # Tr/Tc = 0.24 > 0.2 (the support of Example H.5C): Eq. H3-6 with torsion alone = (Tr/Tc)^2
+    h = r.check(hc.NAME_H3)
+    assert h.ratio == pytest.approx((c.demand / c.capacity) ** 2, rel=1e-9) and hc.NAME_T_NEGLECT not in r.names()
+    assert r.member.status in ("pass", "conditional")
+
+
+@pytest.mark.parametrize("method,key", [("LRFD", "phiTn"), ("ASD", "Tn_over_Omega")])
+def test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant(method, key):
+    """Example H.5B (H-18, H-19): HSS5.000x0.250, 14 ft: Eq. H3-2a = 133 ksi and Eq. H3-2b = 175 ksi exceed
+    0.6 Fy = 30.0 ksi; Tn = 239 kip-in., 215 / 143 kip-in., with D/t, OD and C as the database lists them."""
+    x = example("H.5B")
+    g, p = x["inputs"], x["printed"]
+    r = run(x["shape"], g["L_ft"] * FT, Fy=x["Fy"], method=method, loads={"torque": g["T_kipin"]})
+    c = r.check(hc.NAME_T)
+    assert c.status == "ok" and "H3.1(a), Eq. H3-1 with Fcr = 0.6 Fy" in c.clause and "C-H3-1" not in c.clause
+    _listed(r, c, "C")
+    assert_printed(_listed(r, c, "D/t"), p["D_t"], "H.5B D/t")
+    assert_printed(r.detail(c, "Fcr (Eq. H3-2a)"), p["Fcr_H3_2a"], "H.5B Eq. H3-2a")
+    assert_printed(r.detail(c, "Fcr (Eq. H3-2b)"), p["Fcr_H3_2b"], "H.5B Eq. H3-2b")
+    assert_printed(r.detail(c, "Fcr"), p["Fcr"], "H.5B Fcr")
+    _nom(r, c, p["Tn"], "H.5B Tn")
+    _cap(r, c, p[key], f"H.5B {method}")
+    # Tr = 25 kip-in. is below 0.2 Tc (43.0 / 28.6 kip-in.): the H3.2 record, no Eq. H3-6 check
+    n = r.check(hc.NAME_T_NEGLECT)
+    assert n.advisory and n.passed and n.capacity == pytest.approx(0.2 * c.capacity, rel=1e-12)
+    assert hc.NAME_H3 not in r.names() and r.member.status in ("pass", "conditional")
+
+
 def test_h5c_hss6x4_shear_and_flexural_strengths():
     """Example H.5C (H-20..H-23): HSS6x4x1/4, 8 ft: the available shear (G4) and flexural (F7, Lb < Lp)
-    strengths the example uses in its torsion interaction.  Torsion (H3) is outside the engine's scope: the
-    load is applied without its eccentricity and the interaction of the example is not reproduced."""
+    strengths the example uses in its torsion interaction.  The input format has no distributed torsional
+    member load, so the load is applied without its eccentricity; the interaction of the example (H3.2,
+    Eq. H3-6) is reproduced from its force diagrams in tests/test_design_combined.py."""
     x = example("H.5C")
     g, p = x["inputs"], x["printed"]
     out = {m: _beam(x, m, {}) for m in METHODS}

@@ -242,17 +242,26 @@ quarantined, with a diagnosis; it is not dropped and its tolerance is not loosen
 generated from actual runs:
 
 <!-- from:VERIFICATION_REPORT -->
-* Problem library: 173 problem(s) — 109 passed, 0 failed, 64 quarantined, 0 invalid.
-* Of the 109 passed problem(s), 74 have a model whose record is `verified` (every applicable tier passed, including the cross-check by two foreign solvers).
+* Problem library: 173 problem(s) — 114 passed, 0 failed, 59 quarantined, 0 invalid.
+* Of the 114 passed problem(s), 74 have a model whose record is `verified` (every applicable tier passed, including the cross-check by two foreign solvers).
 * Model bank: 50 model(s) — 36 verified, 13 quarantined, 1 refused by the engine.
 * **Problems that need the AISC Shapes Database v16.0: 42** (the 32 problems of `aisc-commentary`, the 10 problems of `aisc-de`; each says so under "limits" in section 2.1). They name standard shapes and take their section properties at run time from the user's own copy of the database, which is not part of the repository; no value of it is stored here.
-* **The database was present for this report and all 42 were run** (32 passed, 10 quarantined, 0 failed or invalid). **A user without the database sees something else:** `benchfea verify --all` then reports these 42 as `NOT RUN` (neither passed nor failed, exit code unaffected) and the other 131 as here: 77 passed, 0 failed, 54 quarantined, 0 invalid, 42 not run. Nothing in sections 2 and 3 about those problems can be recomputed without the database; the model bank (section 4) and the tier-F registry (section 5) are read without it, but the registry entries marked as needing the database cannot be recomputed either.
+* **The database was present for this report and all 42 were run** (37 passed, 5 quarantined, 0 failed or invalid). **A user without the database sees something else:** `benchfea verify --all` then reports these 42 as `NOT RUN` (neither passed nor failed, exit code unaffected) and the other 131 as here: 77 passed, 0 failed, 54 quarantined, 0 invalid, 42 not run. Nothing in sections 2 and 3 about those problems can be recomputed without the database; the model bank (section 4) and the tier-F registry (section 5) are read without it, but the registry entries marked as needing the database cannot be recomputed either.
+* **Problems on an owner-accepted modelling assumption: 10** (5 passed, 5 quarantined, 0 not run). Their model holds an assumption that the source does not state and that the project owner accepted; it is quoted with each problem in section 2.1. A passed problem of this kind reproduces the source's printed numbers on that assumption; it is no independent confirmation of what was assumed.
 <!-- /from:VERIFICATION_REPORT -->
 
 "Passed" is not always the reproduction of a printed number: for some problems only the statement
 is published and the target values were computed in this repository by a separate program. The
 report counts these separately, and [LIMITS.md, section 4.4](LIMITS.md#44-the-published-problems)
-says what a sceptical reader should know about them.
+says what a sceptical reader should know about them. Five of the passed problems (the frame of
+AISC Design Examples C.1A to C.1C, first order) pass on an assumption that their source does not
+state and the project owner accepted — shear deformation of the members. They reproduce the
+source on that assumption and are no independent confirmation of it.
+
+Material that may be used for checking but not redistributed (a vendor's verification manual, for
+instance) can be run as a *private validation set* with `benchfea verify --private`: same problem
+format and tolerances, kept outside the repository, reported separately and counted nowhere above
+([docs/VERIFICATION.md, section 3.1](docs/VERIFICATION.md#31-private-validation-sets)).
 
 ## 8. Adding a model, a curve ball or a verification case
 

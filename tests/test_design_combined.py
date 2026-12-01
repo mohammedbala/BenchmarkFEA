@@ -1,10 +1,13 @@
-"""AISC 360-22 Chapter H: H1.1 / H1.2 interaction (Eq. H1-1a, H1-1b), the torsion
-screening rule of the engine (H3 is not implemented), and the formulas of
-Appendix 8, Section 8.1.2 (Eq. A-8-3 to A-8-5).
+"""AISC 360-22 Chapter H: H1.1 / H1.2 interaction (Eq. H1-1a, H1-1b); H3.1 torsional
+strength of round and rectangular HSS (Eq. H3-1 to H3-5), H3.2 threshold and
+interaction (Eq. H3-6); torsion in non-HSS members (H3.3 is not implemented: the
+engine's screening rule); and the formulas of Appendix 8, Section 8.1.2
+(Eq. A-8-3 to A-8-5).
 
 Tier F: (a) hand calculations from the Specification (pp. 16.1-82, 16.1-83,
-16.1-284, 16.1-285) as explicit arithmetic; (b) AISC Design Examples v16.0 H.1B,
-H.3, H.4 (tests/design_examples/part2; the ONE tolerance policy).
+16.1-85 to 16.1-87, 16.1-284, 16.1-285; Commentary pp. 16.1-414, 16.1-415) as
+explicit arithmetic; (b) AISC Design Examples v16.0 H.1B, H.3, H.4, H.5A, H.5B,
+H.5C (tests/design_examples/part2; the ONE tolerance policy).
 """
 import math
 
@@ -13,7 +16,7 @@ import pytest
 
 from benchfea import design
 from benchfea.design import DesignContext, DesignSection, Demand
-from benchfea.design.aisc360_22 import d_tension, e_compression, f_flexure as ff, h_combined as hc
+from benchfea.design.aisc360_22 import d_tension, e_compression, f_flexure as ff, g_shear as gs, h_combined as hc
 from design_examples.part2 import FT, assert_printed, example
 
 E, G, FY, FU = 200000.0, 77200.0, 345.0, 450.0
@@ -225,9 +228,348 @@ def test_interaction_through_check_member_governs_and_is_enveloped():
     assert _by_name(res.checks)[HC].passed is False and res.status == "fail" and res.governing.name == HC
 
 
-# ============================================================================== torsion: engine screening rule
+# ============================================================================== H3: HSS sections of the hand tests
+def _rect_hss(H=280.0, B=200.0, t=10.0, **kw):
+    """Rectangular HSS H x B x t (made-up, sharp-cornered properties; flat widths = outside - 3 t, B4.1b(d)).
+    280 x 200 x 10: h/t = 25, b/t = 17 -> compact in flexure about either axis (both <= 1.12 sqrt(E/Fy) =
+    26.97 as flanges and <= 2.42 sqrt(E/Fy) = 58.3 as webs), nonslender in compression (<= 1.40 sqrt(E/Fy) =
+    33.7)."""
+    Hi, Bi = H - 2.0 * t, B - 2.0 * t
+    Ix, Iy = (B * H ** 3 - Bi * Hi ** 3) / 12.0, (H * B ** 3 - Hi * Bi ** 3) / 12.0
+    base = dict(A=H * B - Hi * Bi, H=H, B=B, t=t, Ix=Ix, Iy=Iy, Zx=(B * H ** 2 - Bi * Hi ** 2) / 4.0,
+                Zy=(H * B ** 2 - Hi * Bi ** 2) / 4.0, Sx=Ix / (H / 2.0), Sy=Iy / (B / 2.0),
+                J=4.0 * ((H - t) * (B - t)) ** 2 * t / (2.0 * (H - t + B - t)))
+    base.update(kw)
+    return DesignSection.rectangular("rectHSS", **base)
+
+
+def _round_hss(D=219.0, t=8.0, **kw):
+    """Round HSS D x t: D/t = 27.375 <= 0.07 E/Fy = 40.6 (compact, F8)."""
+    Di = D - 2.0 * t
+    I = PI * (D ** 4 - Di ** 4) / 64.0
+    base = dict(A=PI * (D ** 2 - Di ** 2) / 4.0, D=D, t=t, I=I, J=2.0 * I, S=I / (D / 2.0), Z=(D ** 3 - Di ** 3) / 6.0)
+    base.update(kw)
+    return DesignSection.round_hss(**base)
+
+
+def _hctx(sec, method="LRFD", L=3000.0, **kw):
+    return _ctx(sec, method, L=L, Lx=L, Ly=L, Lz=L, **kw)
+
+
+ROOT = math.sqrt(E / FY)                               # sqrt(E/Fy) = 24.077
+
+
+# ============================================================================== H3.1 (a): hand calculations
+def test_hand_h3_1_rectangular_hss_torsional_strength_three_branches():
+    """H3.1(b), p. 16.1-85/86: Tn = Fcr C (Eq. H3-1) with Fcr by Eq. H3-3, H3-4 or H3-5 from h/t of the LONGER
+    side; C by the User Note (= Commentary Eq. C-H3-3) or given; phi_T = 0.90, Omega_T = 1.67."""
+    assert 2.45 * ROOT == pytest.approx(58.99, abs=0.005) and 3.07 * ROOT == pytest.approx(73.92, abs=0.005)
+    # --- Eq. H3-3: 280 x 200 x 10, longer side h = 280 - 30 = 250, h/t = 25 <= 58.99: Fcr = 0.6 Fy = 207
+    # C = 2 (200 - 10)(280 - 10) 10 - 4.5 (4 - pi) 10^3 = 1 026 000 - 3 862.8 = 1 022 137.2 mm3
+    C = 2.0 * 190.0 * 270.0 * 10.0 - 4.5 * (4.0 - PI) * 1000.0
+    assert C == pytest.approx(1022137.2, abs=0.05)
+    Tn = 207.0 * C                                                       # 211.58e6 N mm
+    c, n = hc.torsion(_hctx(_rect_hss()), _d(Tr=10.0e6))
+    assert c.name == hc.NAME_T and c.status == "ok" and c.dimension == "moment" and not c.advisory
+    assert c.clause == "AISC 360-22 H3.1(b), Eq. H3-1, H3-3; H3.1 User Note for C, Eq. C-H3-3; B3.1 Eq. B3-1"
+    assert c.nominal == pytest.approx(Tn, rel=1e-13) and c.capacity == pytest.approx(0.90 * Tn, rel=1e-13)
+    assert (c.factor, c.factor_name) == (0.90, "phi") and c.ratio == pytest.approx(10.0e6 / (0.90 * Tn), rel=1e-13)
+    assert c.details["h/t (longer side)"][0] == pytest.approx(25.0) and c.details["Fcr (Eq. H3-3)"][0] == 207.0
+    asd, _ = hc.torsion(_hctx(_rect_hss(), "ASD"), _d(Tr=10.0e6))
+    assert asd.capacity == pytest.approx(Tn / 1.67, rel=1e-13) and (asd.factor, asd.factor_name) == (1.67, "Omega")
+    assert asd.clause.endswith("B3.2 Eq. B3-2")
+    # the longer side governs whichever way the section is turned: 200 deep x 280 wide gives the same strength
+    turned, _ = hc.torsion(_hctx(_rect_hss(H=200.0, B=280.0)), _d(Tr=10.0e6))
+    assert turned.nominal == pytest.approx(Tn, rel=1e-13) and turned.details["h/t (longer side)"][0] == pytest.approx(25.0)
+    # a GIVEN torsional constant is used as given and the User Note is not cited
+    given, _ = hc.torsion(_hctx(_rect_hss(C=1.05e6)), _d(Tr=10.0e6))
+    assert given.nominal == pytest.approx(207.0 * 1.05e6, rel=1e-13) and "C-H3-3" not in given.clause
+    assert given.inputs["C"][0] == 1.05e6 and given.clause == "AISC 360-22 H3.1(b), Eq. H3-1, H3-3; B3.1 Eq. B3-1"
+    # --- Eq. H3-4: 400 x 200 x 6: h = 400 - 18 = 382, h/t = 63.667 in (58.99, 73.92]
+    # Fcr = 0.6 Fy (2.45 sqrt(E/Fy)) / (h/t) = 207 x 58.989 / 63.667 = 191.79
+    lam = 382.0 / 6.0
+    Fcr = 0.6 * 345.0 * (2.45 * ROOT) / lam
+    C = 2.0 * 194.0 * 394.0 * 6.0 - 4.5 * (4.0 - PI) * 216.0
+    assert Fcr == pytest.approx(191.79, abs=0.01) and 58.99 < lam <= 73.92
+    c = hc.torsion(_hctx(_rect_hss(H=400.0, B=200.0, t=6.0)), _d(Tr=10.0e6))[0]
+    assert "Eq. H3-1, H3-4" in c.clause and c.nominal == pytest.approx(Fcr * C, rel=1e-13)
+    assert c.capacity == pytest.approx(0.90 * Fcr * C, rel=1e-13)
+    # --- Eq. H3-5: 500 x 200 x 5: h = 485, h/t = 97 in (73.92, 260]: Fcr = 0.458 pi^2 E / 97^2 = 96.08
+    Fcr = 0.458 * PI ** 2 * 200000.0 / 97.0 ** 2
+    C = 2.0 * 195.0 * 495.0 * 5.0 - 4.5 * (4.0 - PI) * 125.0
+    assert Fcr == pytest.approx(96.08, abs=0.01)
+    c = hc.torsion(_hctx(_rect_hss(H=500.0, B=200.0, t=5.0)), _d(Tr=10.0e6))[0]
+    assert "Eq. H3-1, H3-5" in c.clause and c.nominal == pytest.approx(Fcr * C, rel=1e-13)
+    assert c.capacity == pytest.approx(0.90 * Fcr * C, rel=1e-13)
+    # --- h/t > 260: no critical stress in H3.1(b) -> notChecked with the torsional moment as demand
+    c, = hc.torsion(_hctx(_rect_hss(H=1400.0, B=200.0, t=5.0)), _d(Tr=10.0e6))
+    assert c.status == "notChecked" and "260" in c.reason and c.demand == 10.0e6
+    # the pure functions, at the limits of the ranges
+    assert hc.fcr_rect_h3(E, FY, 2.45 * ROOT) == (pytest.approx(207.0), "H3-3")
+    assert hc.fcr_rect_h3(E, FY, 3.07 * ROOT)[1] == "H3-4" and hc.fcr_rect_h3(E, FY, 260.0)[1] == "H3-5"
+    assert hc.fcr_rect_h3(E, FY, 260.0001) == (None, "")
+    # Eq. H3-4 and H3-5 meet at 3.07 sqrt(E/Fy) to the precision of the printed coefficients (0.2 %)
+    at = 3.07 * ROOT
+    assert 0.6 * FY * 2.45 * ROOT / at == pytest.approx(0.458 * PI ** 2 * E / at ** 2, rel=3e-3)
+
+
+def test_hand_h3_1_round_hss_torsional_strength_three_branches():
+    """H3.1(a), p. 16.1-85: Fcr = the larger of Eq. H3-2a and H3-2b, not more than 0.6 Fy; C = polar moment of
+    inertia / radius (Commentary Eq. C-H3-1) or given."""
+    # --- compact tube 219 x 8, L = 3000: D/t = 27.375, L/D = 13.699
+    # H3-2a: 1.23 E / (sqrt(13.699) x 27.375^1.25) = 246000 / (3.7012 x 62.617) = 1061.5
+    # H3-2b: 0.60 E / 27.375^1.5 = 120000 / 143.23 = 837.8          -> both above 0.6 Fy = 207: Fcr = 207
+    fa = 1.23 * 200000.0 / (math.sqrt(3000.0 / 219.0) * 27.375 ** 1.25)
+    fb = 0.60 * 200000.0 / 27.375 ** 1.5
+    assert fa == pytest.approx(1061.5, abs=0.5) and fb == pytest.approx(837.8, abs=0.5)
+    # C = pi (219^4 - 203^4) / (32 x 219/2) = = 539 805 mm3
+    C = PI * (219.0 ** 4 - 203.0 ** 4) / (32.0 * 219.0 / 2.0)
+    assert C == pytest.approx(539805.0, rel=1e-6)
+    Tn = 207.0 * C
+    c, n = hc.torsion(_hctx(_round_hss()), _d(Tr=5.0e6))
+    assert c.name == hc.NAME_T and c.status == "ok"
+    assert c.clause == ("AISC 360-22 H3.1(a), Eq. H3-1 with Fcr = 0.6 Fy; Commentary H3.1, Eq. C-H3-1; "
+                        "B3.1 Eq. B3-1")
+    assert c.nominal == pytest.approx(Tn, rel=1e-13) and c.capacity == pytest.approx(0.90 * Tn, rel=1e-13)
+    assert c.details["Fcr (Eq. H3-2a)"][0] == pytest.approx(fa, rel=1e-13)
+    assert c.details["Fcr (Eq. H3-2b)"][0] == pytest.approx(fb, rel=1e-13)
+    asd = hc.torsion(_hctx(_round_hss(), "ASD"), _d(Tr=5.0e6))[0]
+    assert asd.capacity == pytest.approx(Tn / 1.67, rel=1e-13)
+    # the User Note value pi (D - t)^2 t / 2 is LARGER than the polar moment / radius and is not used
+    note = PI * 211.0 ** 2 * 8.0 / 2.0
+    assert note > C and note / C == pytest.approx(1.0364, abs=1e-4)
+    assert c.details["C by the User Note of H3.1, pi (D - t)^2 t / 2 (not used)"][0] == pytest.approx(note, rel=1e-13)
+    # a GIVEN torsional constant is used as given
+    given = hc.torsion(_hctx(_round_hss(C=5.0e5)), _d(Tr=5.0e6))[0]
+    assert given.nominal == pytest.approx(207.0 * 5.0e5, rel=1e-13) and "C-H3-1" not in given.clause
+    # --- thin tube 400 x 4 (D/t = 100): H3-2b = 120000 / 1000 = 120
+    #     L = 8000 (L/D = 20):  H3-2a = 246000 / (4.4721 x 316.23) = 173.95 -> the larger, below 207: governs
+    #     L = 40000 (L/D = 100): H3-2a = 246000 / (10 x 316.23) = 77.79    -> H3-2b = 120 governs
+    #     L = 4000 (L/D = 10):  H3-2a = 246000 / (3.1623 x 316.23) = 246.0 -> above 207: Fcr = 0.6 Fy
+    thin = _round_hss(D=400.0, t=4.0)
+    C = PI * (400.0 ** 4 - 392.0 ** 4) / (32.0 * 200.0)
+    fa20 = 1.23 * 200000.0 / (math.sqrt(20.0) * 100.0 ** 1.25)
+    assert fa20 == pytest.approx(173.95, abs=0.01)
+    c = hc.torsion(_hctx(thin, L=8000.0), _d(Tr=5.0e6))[0]
+    assert "Eq. H3-1, H3-2a;" in c.clause and "H3-2b" not in c.clause
+    assert c.nominal == pytest.approx(fa20 * C, rel=1e-13) and c.capacity == pytest.approx(0.90 * fa20 * C, rel=1e-13)
+    c = hc.torsion(_hctx(thin, L=40000.0), _d(Tr=5.0e6))[0]
+    assert "Eq. H3-1, H3-2b;" in c.clause and "H3-2a" not in c.clause
+    assert c.nominal == pytest.approx(120.0 * C, rel=1e-13) and c.capacity == pytest.approx(0.90 * 120.0 * C, rel=1e-13)
+    c = hc.torsion(_hctx(thin, L=4000.0), _d(Tr=5.0e6))[0]
+    assert "with Fcr = 0.6 Fy" in c.clause and c.nominal == pytest.approx(207.0 * C, rel=1e-13)
+    # pure function: the branch names
+    assert hc.fcr_round_h3(E, FY, 100.0, 20.0)[3] == "H3-2a" and hc.fcr_round_h3(E, FY, 100.0, 100.0)[3] == "H3-2b"
+    assert hc.fcr_round_h3(E, FY, 100.0, 10.0)[3] == "0.6 Fy" and hc.fcr_round_h3(E, FY, 100.0, None)[0] == 120.0
+    # no D/t: not checked, the torsional moment stays as demand
+    c, = hc.torsion(_hctx(DesignSection.round_hss(A=5000.0)), _d(Tr=1.0))
+    assert c.status == "notChecked" and c.demand == 1.0
+    # no Fy: not checked
+    assert hc.torsion(_hctx(_round_hss(), Fy=None), _d(Tr=1.0))[0].status == "notChecked"
+
+
+def test_torsional_constant_formulas_against_direct_integration():
+    """C of a round tube = T / (largest shear stress) = polar moment of inertia / outer radius, by numerical
+    integration of r^2 dA; the User Note value pi (D - t)^2 t / 2 is the mid-wall approximation and exceeds
+    it.  Rectangular: 2 t A0 with the mid-line area A0 of a tube with mid-line corner radius 1.5 t."""
+    D, t = 219.0, 8.0
+    r = np.linspace(D / 2.0 - t, D / 2.0, 200001)
+    Jp = float(np.sum(2.0 * PI * ((r[1:] + r[:-1]) / 2.0) ** 3 * np.diff(r)))
+    assert hc.hss_c_round(D, t) == pytest.approx(Jp / (D / 2.0), rel=1e-9)
+    assert hc.hss_c_round_user_note(D, t) == pytest.approx(PI * (D - t) ** 2 * t / 2.0, rel=1e-15)
+    assert hc.hss_c_round_user_note(D, t) > hc.hss_c_round(D, t)
+    H, B, t = 300.0, 200.0, 10.0
+    A0 = (B - t) * (H - t) - (4.0 - PI) * (1.5 * t) ** 2          # rectangle less the four corner pieces
+    assert hc.hss_c_rect(B, H, t) == pytest.approx(2.0 * t * A0, rel=1e-14)
+
+
+# ============================================================================== H3.2 (a): hand calculations
+def _hss_strengths():
+    """Available strengths (LRFD) of the 280 x 200 x 10 HSS of ``_rect_hss`` with L = 3000, by hand."""
+    A = 280.0 * 200.0 - 260.0 * 180.0                                   # 9200
+    Zx = (200.0 * 280.0 ** 2 - 180.0 * 260.0 ** 2) / 4.0                # (15.68e6 - 12.168e6)/4 = 878e3
+    Zy = (280.0 * 200.0 ** 2 - 260.0 * 180.0 ** 2) / 4.0                # (11.2e6 - 8.424e6)/4 = 694e3
+    Iy = (280.0 * 200.0 ** 3 - 260.0 * 180.0 ** 3) / 12.0               # (2.24e9 - 1.51632e9)/12 = 60.307e6
+    Mcx, Mcy = 0.90 * 345.0 * Zx, 0.90 * 345.0 * Zy                      # Eq. F7-1: 272.619e6, 215.487e6
+    Pt = 0.90 * 345.0 * A                                               # Eq. D2-1: 2856.6e3 (rupture 3105e3)
+    ry = math.sqrt(Iy / A)                                              # 80.96
+    Fe = PI ** 2 * E / (3000.0 / ry) ** 2                               # Eq. E3-4: 1437.7
+    Pc = 0.90 * 0.658 ** (345.0 / Fe) * 345.0 * A                       # Eq. E3-2: 2583.6e3
+    Vcy = 0.90 * 0.6 * 345.0 * 2.0 * 250.0 * 10.0                       # Eq. G4-1, Cv2 = 1: 931.5e3
+    Vcz = 0.90 * 0.6 * 345.0 * 2.0 * 170.0 * 10.0                       # 633.42e3
+    Tc = 0.90 * 207.0 * (2.0 * 190.0 * 270.0 * 10.0 - 4.5 * (4.0 - PI) * 1000.0)       # 190.424e6
+    assert (A, Zx, Zy) == (9200.0, 878.0e3, 694.0e3)
+    assert Pc == pytest.approx(2583.6e3, rel=1e-4) and Tc == pytest.approx(190.424e6, rel=1e-5)
+    return Pc, Pt, Mcx, Mcy, Vcy, Vcz, Tc
+
+
+def test_hand_h3_2_torsion_neglected_up_to_20_percent_of_tc():
+    """H3.2, p. 16.1-86: Tr <= 0.2 Tc -> the torsional effects may be neglected and the interaction is that
+    of H1; above it Eq. H3-6 applies."""
+    Pc, Pt, Mcx, Mcy, Vcy, Vcz, Tc = _hss_strengths()
+    limit = 0.2 * Tc                                                    # 38.085e6 N mm
+    assert limit == pytest.approx(38.085e6, rel=1e-4)
+    ctx = _hctx(_rect_hss())
+    c, n = hc.torsion(ctx, _d(Pc=500.0e3, Mrx=60.0e6, Tr=0.9 * limit))
+    assert (c.name, n.name) == (hc.NAME_T, hc.NAME_T_NEGLECT)
+    assert n.status == "ok" and n.advisory and n.passed and n.clause == "AISC 360-22 H3.2 (threshold Tr <= 0.2 Tc)"
+    assert n.capacity == pytest.approx(limit, rel=1e-13) and n.demand == pytest.approx(0.9 * limit, rel=1e-13)
+    assert n.ratio == pytest.approx(0.9, rel=1e-12) and n.dimension == "moment" and n.combination == "U1"
+    assert any("neglected" in s for s in n.notes)
+    # exactly at the threshold the torsion is still neglected ("less than or equal to 20 %")
+    assert [x.name for x in hc.torsion(ctx, _d(Tr=limit))] == [hc.NAME_T, hc.NAME_T_NEGLECT]
+    # the member: H1 as without torsion, status "pass"
+    with_t = design.check_member(ctx, [_d(Pc=500.0e3, Mrx=60.0e6, Tr=0.9 * limit)])
+    without = design.check_member(ctx, [_d(Pc=500.0e3, Mrx=60.0e6)])
+    h = _by_name(with_t.checks)[HC]
+    assert h.ratio == pytest.approx(500.0e3 / (2.0 * Pc) + 60.0e6 / Mcx, rel=1e-12)       # Eq. H1-1b (0.194 < 0.2)
+    assert h.ratio == _by_name(without.checks)[HC].ratio and with_t.status == "pass" and with_t.passed
+    assert hc.NAME_H3 not in _by_name(with_t.checks)
+    # just above the threshold: Eq. H3-6 instead of the record
+    names = [x.name for x in hc.torsion(ctx, _d(Pc=500.0e3, Mrx=60.0e6, Tr=1.001 * limit))]
+    assert names == [hc.NAME_T, hc.NAME_H3]
+    # no torsional moment: no torsion record at all
+    assert hc.torsion(ctx, _d(Mrx=1.0e7)) == [] and hc.torsion(ctx, Demand("U1", Pc=1.0)) == []
+
+
+def test_hand_h3_6_interaction_rectangular_hss():
+    """Eq. H3-6, p. 16.1-86: (Pr/Pc + Mrx/Mcx + Mry/Mcy) + (Vr/Vc + Tr/Tc)^2, Vr/Vc the larger of the two
+    directions, all terms positive."""
+    Pc, Pt, Mcx, Mcy, Vcy, Vcz, Tc = _hss_strengths()
+    # compression 500e3, Mrx = 60e6, Mry = 20e6, Vy = 200e3, Vz = 100e3, Tr = 80e6 (Tr/Tc = 0.420 > 0.2):
+    # normal = 0.1935 + 0.2201 + 0.0928 = 0.5064; Vy/Vcy = 0.2147 > Vz/Vcz = 0.1579; (0.2147 + 0.4201)^2 = 0.4030
+    value = (500.0e3 / Pc + 60.0e6 / Mcx + 20.0e6 / Mcy) + (max(200.0e3 / Vcy, 100.0e3 / Vcz) + 80.0e6 / Tc) ** 2
+    assert value == pytest.approx(0.9094, abs=0.0001)
+    ctx = _hctx(_rect_hss())
+    d = Demand("U1", Pc=500.0e3, Vy=200.0e3, Vz=100.0e3, extra={"Mrx": 60.0e6, "Mry": 20.0e6, "Tr": 80.0e6})
+    t, c = hc.torsion(ctx, d)
+    assert c.name == hc.NAME_H3 and c.status == "ok" and not c.advisory and c.passed
+    assert c.ratio == pytest.approx(value, rel=1e-12) and (c.capacity, c.demand, c.dimension) == (1.0, c.ratio, "dimensionless")
+    assert c.clause == "AISC 360-22 H3.2, Eq. H3-6; Chapter E; Chapter F; Chapter G"
+    assert c.inputs["Pc"][0] == pytest.approx(Pc, rel=1e-12) and c.inputs["Tc"] == (pytest.approx(Tc), "moment", "derived: " + hc.NAME_T)
+    assert c.inputs["Vcy"][0] == pytest.approx(Vcy, rel=1e-13) and c.inputs["Vcz"][0] == pytest.approx(Vcz, rel=1e-13)
+    assert c.inputs["Mcx"][0] == pytest.approx(Mcx, rel=1e-13) and c.inputs["Mcy"][0] == pytest.approx(Mcy, rel=1e-13)
+    assert c.details["Vr/Vc"][0] == pytest.approx(200.0e3 / Vcy) and c.details["Tr/Tc"][0] == pytest.approx(80.0e6 / Tc)
+    # the other shear direction governs Vr/Vc when it is the larger ratio
+    d2 = Demand("U1", Pc=500.0e3, Vy=100.0e3, Vz=200.0e3, extra={"Mrx": 60.0e6, "Mry": 20.0e6, "Tr": 80.0e6})
+    c2 = hc.torsion(ctx, d2)[1]
+    assert c2.ratio == pytest.approx((500.0e3 / Pc + 60.0e6 / Mcx + 20.0e6 / Mcy) + (200.0e3 / Vcz + 80.0e6 / Tc) ** 2,
+                                     rel=1e-12)
+    # tension: Pc of Chapter D
+    d3 = Demand("U1", Pt=800.0e3, Vy=200.0e3, extra={"Mrx": 60.0e6, "Tr": 80.0e6})
+    c3 = hc.torsion(ctx, d3)[1]
+    assert c3.ratio == pytest.approx((800.0e3 / Pt + 60.0e6 / Mcx) + (200.0e3 / Vcy + 80.0e6 / Tc) ** 2, rel=1e-12)
+    assert c3.clause == "AISC 360-22 H3.2, Eq. H3-6; Chapter D; Chapter F; Chapter G"
+    # torsion and shear only: the squared term alone; the note gives the unsquared sum (Commentary H3.2)
+    d4 = Demand("U1", Vy=300.0e3, extra={"Tr": 120.0e6})
+    c4 = hc.torsion(ctx, d4)[1]
+    assert c4.ratio == pytest.approx((300.0e3 / Vcy + 120.0e6 / Tc) ** 2, rel=1e-12)
+    assert c4.clause == "AISC 360-22 H3.2, Eq. H3-6; Chapter G" and any("under-states" in s for s in c4.notes)
+    # ASD: every available strength carries its Omega (1.67 throughout for this section)
+    ta, ca = hc.torsion(_hctx(_rect_hss(), "ASD"), Demand("U1", Vy=200.0e3, extra={"Mrx": 60.0e6, "Tr": 80.0e6}))
+    k = 1.0 / (0.90 * 1.67)                                             # Rn/Omega = k x phi Rn
+    assert ca.ratio == pytest.approx(60.0e6 / (k * Mcx) + (200.0e3 / (k * Vcy) + 80.0e6 / (k * Tc)) ** 2, rel=1e-12)
+    # a failing interaction fails the member; the pure function
+    bad = design.check_member(ctx, [Demand("U1", Vy=500.0e3, extra={"Mrx": 200.0e6, "Tr": 120.0e6})])
+    assert bad.status == "fail" and _by_name(bad.checks)[hc.NAME_H3].passed is False
+    assert hc.h3_interaction(-1.0, 4.0, -2.0, 8.0, 3.0, 12.0, 0.25, -5.0, 20.0) == pytest.approx(0.75 + 0.25)
+    # a strength that the interaction needs is missing -> notChecked (never evaluated with a missing term)
+    c5 = hc.torsion(_hctx(_rect_hss(Zx=None, Sx=None)), d)[1]
+    assert c5.name == hc.NAME_H3 and c5.status == "notChecked" and "not available" in c5.reason
+
+
+def test_hand_h3_6_interaction_round_hss_resultants():
+    """Round HSS 219 x 8, L = 3000: one flexural term with the resultant moment and the resultant shear."""
+    D, t = 219.0, 8.0
+    Di = D - 2.0 * t
+    A, Z = PI * (D ** 2 - Di ** 2) / 4.0, (D ** 3 - Di ** 3) / 6.0
+    Mc = 0.90 * 345.0 * Z                                               # Eq. F8-1 (compact): 110.6e6
+    Vc = 0.90 * 207.0 * A / 2.0                                         # Eq. G5-1 with Fcr = 0.6 Fy: 493.9e3
+    Tc = 0.90 * 207.0 * PI * (D ** 4 - Di ** 4) / (32.0 * D / 2.0)      # 100.56e6
+    assert Mc == pytest.approx(110.6e6, rel=1e-3) and Vc == pytest.approx(493.9e3, rel=1e-3)
+    assert Tc == pytest.approx(100.56e6, rel=1e-4)
+    # stations: one point with Mz = 30e6, My = 40e6 (resultant 50e6), Vy = 60e3, Vz = 80e3 (resultant 100e3), T = 50e6
+    x = np.array([0.0, 3000.0])
+    f = np.zeros((2, 6))
+    f[:, 1], f[:, 2], f[:, 3], f[:, 4], f[:, 5] = 60.0e3, 80.0e3, 50.0e6, 40.0e6, 30.0e6
+    f[1, 4], f[1, 5] = 40.0e6 + 80.0e3 * 3000.0, 30.0e6 - 60.0e3 * 3000.0   # dMy/dx = Vz, dMz/dx = -Vy
+    dd = design.demand_from_stations(x, f, "U1")
+    d = Demand("U1", V=dd.V, x_V=dd.x_V, Lv=dd.Lv, extra={"x": x, "forces": f})
+    t_, c = hc.torsion(_hctx(_round_hss()), d)
+    Mr1 = math.hypot(f[1, 4], f[1, 5])                                  # the far end has the larger moment
+    value = Mr1 / Mc + (100.0e3 / Vc + 50.0e6 / Tc) ** 2
+    assert c.name == hc.NAME_H3 and c.x == 3000.0 and c.ratio == pytest.approx(value, rel=1e-12)
+    assert c.inputs["Vc"][0] == pytest.approx(Vc, rel=1e-12) and "Mcy" not in c.inputs
+    assert c.inputs["Mcx"][0] == pytest.approx(Mc, rel=1e-12) and c.inputs["Tc"][0] == pytest.approx(Tc, rel=1e-12)
+    assert c.details["Vr/Vc"][0] == pytest.approx(100.0e3 / Vc, rel=1e-12)
+
+
+def _statics(x, w, e, L, T0=0.0):
+    """Simply supported beam, uniform load w acting at eccentricity e, twist held at both ends (plus a
+    constant torsional moment T0): station forces (N, Vy, Vz, T, My, Mz)."""
+    f = np.zeros((len(x), 6))
+    f[:, 1] = -w * (L / 2.0 - x)                                        # dMz/dx = -Vy
+    f[:, 3] = w * e * (L / 2.0 - x) + T0
+    f[:, 5] = w * x * (L - x) / 2.0
+    return f
+
+
+def _station_demand(x, f):
+    dd = design.demand_from_stations(x, f, "U1")
+    return Demand("U1", Vy=dd.Vy, x_Vy=dd.x_Vy, Lv_y=dd.Lv_y, Vz=dd.Vz, extra={"x": x, "forces": f})
+
+
+def test_hand_h3_6_is_evaluated_point_by_point_where_tr_exceeds_the_threshold():
+    """The 20 % threshold applied along the member (the reading of Example H.5C): Eq. H3-6 governs at the
+    point where it is largest INSIDE the part with Tr >= 0.2 Tc -- compared with a direct evaluation on a
+    fine grid from the statics of the beam."""
+    Pc, Pt, Mcx, Mcy, Vcy, Vcz, Tc = _hss_strengths()
+    ctx = _hctx(_rect_hss(), L=4000.0)
+    L, w, e = 4000.0, 50.0, 600.0
+
+    def brute(n=400001):
+        xs = np.linspace(0.0, L, n)
+        g = _statics(xs, w, e, L)
+        val = np.abs(g[:, 5]) / Mcx + (np.abs(g[:, 1]) / Vcy + np.abs(g[:, 3]) / Tc) ** 2
+        val[np.abs(g[:, 3]) < 0.2 * Tc] = -1.0
+        k = int(np.argmax(val))
+        return float(val[k]), float(xs[k])
+
+    # (1) torsion from the eccentric load only: T = 60e6 at the supports (0.315 Tc), zero at midspan; the
+    # interaction grows from the support to the point where Tr = 0.2 Tc: x = L/2 - 0.2 Tc/(w e) = 730.5 mm,
+    # where M = 59.71e6 (0.2190 Mcx) and V = 63.47e3 (0.0681 Vcy): 0.2190 + (0.0681 + 0.2)^2 = 0.2909
+    x = np.linspace(0.0, L, 11)
+    t, c = hc.torsion(ctx, _station_demand(x, _statics(x, w, e, L)))
+    x_thr = L / 2.0 - 0.2 * Tc / (w * e)
+    M, V = w * x_thr * (L - x_thr) / 2.0, w * (L / 2.0 - x_thr)
+    value = M / Mcx + (V / Vcy + 0.2) ** 2
+    assert x_thr == pytest.approx(730.5, abs=0.05) and value == pytest.approx(0.2909, abs=1e-4)
+    assert c.name == hc.NAME_H3 and c.ratio == pytest.approx(value, rel=1e-10)
+    assert min(c.x, L - c.x) == pytest.approx(x_thr, rel=1e-10)
+    assert c.details["Tr/Tc"][0] == pytest.approx(0.2, rel=1e-10) and c.details["Mrx"][0] == pytest.approx(M, rel=1e-10)
+    assert c.ratio == pytest.approx(brute()[0], rel=1e-5)             # the grid stops 0.01 mm short of x_thr
+    # the midspan moment (100e6 / Mcx = 0.367) is larger but lies where Tr < 0.2 Tc: Chapter F covers it
+    assert c.ratio < 100.0e6 / Mcx and t.demand == pytest.approx(60.0e6)
+    # (2) the load without eccentricity and a constant torsional moment of 0.5 Tc: Tr > 0.2 Tc everywhere;
+    # the expression M/Mcx + (V/Vcy + 0.5)^2 peaks left of midspan, where dM/dx = V satisfies
+    # V/Mcx = 2 (V/Vcy + 0.5) w/Vcy: V = 15.1e3, x = 2000 - V/w = 1698 mm (and its mirror image, 2302 mm)
+    # -- between two stations
+    T0 = 0.5 * Tc
+    V = (w / Vcy) / (1.0 / Mcx - 2.0 * w / Vcy ** 2)
+    x_max = L / 2.0 - V / w
+    value = w * x_max * (L - x_max) / 2.0 / Mcx + (V / Vcy + 0.5) ** 2
+    assert x_max == pytest.approx(1698.0, abs=0.5) and value == pytest.approx(0.6249, abs=1e-4)
+    xs = np.array([0.0, 900.0, 2300.0, 3100.0, 4000.0])
+    g = _statics(xs, w, 0.0, L, T0)
+    t, c = hc.torsion(ctx, _station_demand(xs, g))
+    assert c.ratio == pytest.approx(value, rel=1e-10) and min(c.x, L - c.x) == pytest.approx(x_max, abs=0.05)
+    at_stations = np.abs(g[:, 5]) / Mcx + (np.abs(g[:, 1]) / Vcy + 0.5) ** 2
+    assert c.ratio > at_stations.max() and c.x not in xs
+
+
+# ============================================================================== H3.3: not implemented (non-HSS)
 def test_torsional_shear_stress_formulas_by_numerical_integration():
-    """The two formulas of the screening rule, checked against direct integration (module docstring of
+    """The two formulas of the screening rule for non-HSS members, checked against direct integration (module docstring of
     h_combined): open thin-walled tau = T t/J; closed single cell tau = T/(2 A0 t)."""
     # narrow rectangle b x t, twist rate th: phi = G th (t^2/4 - n^2); T = 2 * integral(phi) dA
     b, t, Gth = 200.0, 12.0, 3.0
@@ -257,21 +599,27 @@ def test_torsional_shear_stress_formulas_by_numerical_integration():
     assert hc.torsional_shear_stress(DesignSection.round_hss(A=5000.0, ratio=25.0), 1.0)[0] is None
 
 
-def test_torsion_is_not_checked_unless_negligible_by_the_engine_rule():
+def test_torsion_in_a_non_hss_member_is_outside_the_implemented_scope():
+    """I-shapes and built-up box sections: H3.3 is not implemented.  The engine's own screening rule (not an
+    AISC rule) is all there is, and both of its records say that torsion is outside the implemented scope."""
     sec = _sec()
     limit = 0.01 * 0.6 * 345.0                         # engine rule: 1 % of 0.6 Fy = 2.07 MPa
     T_limit = limit * sec.J / 14.0                     # tau = T tf / J
-    # negligible: advisory record, nothing blocks
+    # negligible by the engine rule: advisory record, nothing blocks
     c, = hc.torsion(_ctx(), _d(Tr=0.5 * T_limit))
     assert c.name == hc.NAME_TORSION_SCREEN and c.advisory and c.status == "ok" and c.passed
+    assert "outside the implemented scope" in c.name
     assert c.ratio == pytest.approx(0.5) and c.capacity == pytest.approx(limit) and c.dimension == "force/length^2"
-    assert "engine" in c.clause and any("not an AISC rule" in s for s in c.notes) and c.combination == "U1"
+    assert c.clause == "AISC 360-22 H3.3 (not implemented); engine screening rule" and c.combination == "U1"
+    assert any("not an AISC rule" in s for s in c.notes) and any("OUTSIDE THE IMPLEMENTED SCOPE" in s for s in c.notes)
+    assert any("H3-7" in s and "H3-8" in s and "H3-9" in s and "warping" in s for s in c.notes)
     res = design.check_member(_ctx(), [_d(Pt=1.0e5, Mrx=1.0e7, Tr=0.5 * T_limit)])
     assert res.passed and res.status == "pass"
-    # not negligible: H3 is not implemented -> notChecked with the torsional moment as demand
+    # not negligible: notChecked with the torsional moment as demand
     c, = hc.torsion(_ctx(), _d(Tr=2.0 * T_limit))
     assert c.name == hc.NAME_TORSION and c.status == "notChecked" and c.demand == pytest.approx(2.0 * T_limit)
-    assert "H3" in c.reason and "engine rule" in c.reason and c.dimension == "moment" and not c.advisory
+    assert "OUTSIDE THE IMPLEMENTED SCOPE" in c.reason and "H3.3" in c.reason and "engine rule" in c.reason
+    assert c.dimension == "moment" and not c.advisory and c.clause == "AISC 360-22 H3.3 (not implemented)"
     res = design.check_member(_ctx(), [_d(Pt=1.0e5, Mrx=1.0e7, Tr=2.0 * T_limit)])
     assert res.passed is False and res.status == "incomplete" and any("torsion" in s for s in res.not_checked)
     # no torsional moment: no torsion record at all
@@ -282,6 +630,15 @@ def test_torsion_is_not_checked_unless_negligible_by_the_engine_rule():
     # from stations: the largest |T| and where it occurs
     c, = hc.torsion(_ctx(), _stations([0.0, 1000.0, 2000.0], [0.0, 0.0, 0.0], t=[0.0, -3.0 * T_limit, T_limit]))
     assert c.demand == pytest.approx(3.0 * T_limit) and c.x == 1000.0
+    # a built-up box section is not an HSS: H3.1 / H3.2 are not applied to it, the same engine rule is used
+    box = DesignSection.rectangular("box", A=7744.0, H=300.0, B=200.0, t=8.0, Ix=1.0e8, Iy=5.0e7)
+    tau_per_T = 1.0 / (2.0 * 292.0 * 192.0 * 8.0)      # tau = T / (2 A0 t)
+    c, = hc.torsion(_ctx(box), _d(Tr=0.5 * limit / tau_per_T))
+    assert c.name == hc.NAME_TORSION_SCREEN and c.ratio == pytest.approx(0.5)
+    assert any("not applied to a built-up box section" in s for s in c.notes)
+    c, = hc.torsion(_ctx(box), _d(Tr=2.0 * limit / tau_per_T))
+    assert c.name == hc.NAME_TORSION and c.status == "notChecked" and "built-up box" in c.reason
+    assert not any(x.name in (hc.NAME_T, hc.NAME_H3, hc.NAME_T_NEGLECT) for x in hc.torsion(_ctx(box), _d(Tr=1.0e6)))
 
 
 # ============================================================================== Appendix 8, Section 8.1.2
@@ -402,3 +759,174 @@ def test_design_example_h4_compression_biaxial_flexure_with_b1(method):
     value, eq = hc.h1_interaction(r["Pr"], r["Pc"], Mrx * FT, factor * Mnx, Mry * FT, factor * Mny)
     assert eq == "H1-1b"
     assert_printed(value, q["interaction"], "Eq. H1-1b")
+
+
+# ============================================================================== tier F (b): H.5A, H.5B, H.5C (H3)
+METHODS_H5 = [("LRFD", "phiTn"), ("ASD", "Tn_over_Omega")]
+
+
+def _tube_area(H, B, t):
+    return H * B - (H - 2.0 * t) * (B - 2.0 * t)
+
+
+def _h5_ctx(sec, method, i, L):
+    return DesignContext(member="H5", section=sec, method=method, E=i["E"], G=11200.0, Fy=i["Fy"], Fu=None, L=L,
+                         Lx=L, Ly=L, Lz=L, Lb=L)
+
+
+@pytest.mark.parametrize("method,key", METHODS_H5)
+@pytest.mark.parametrize("constant", ["listed", "derived"])
+def test_design_example_h5a_rectangular_hss_torsional_strength(method, key, constant):
+    """Example H.5A (H-16, PDF 278): HSS6x4x1/4, h/t = 22.8 <= 2.45 sqrt(E/Fy) = 59.0 -> Fcr = 0.6 Fy = 30.0
+    ksi (Eq. H3-3), Tn = Fcr C = 303 kip-in. (Eq. H3-1), 273 / 181 kip-in.
+    "listed": C = 10.1 in.3 as the example lists it.  "derived": no C given, so the engine takes the User Note
+    value C = 2 (B - t)(H - t) t - 4.5 (4 - pi) t^3 with the listed t and the nominal 6 x 4 in. (10.07 in.3)."""
+    ex = example("H.5A")
+    i, p = ex["inputs"], ex["printed"]
+    extra = {"C": i["C"]} if constant == "listed" else {}
+    sec = DesignSection.rectangular("rectHSS", A=_tube_area(i["H"], i["B"], i["t"]), H=i["H"], B=i["B"], t=i["t"],
+                                    h_ratio=i["h_t"], b_ratio=i["b_t"], **extra)
+    c = hc.torsion(_h5_ctx(sec, method, i, 96.0), Demand(method, extra={"Tr": 10.0}))[0]
+    assert c.name == hc.NAME_T and c.status == "ok" and "Eq. H3-1, H3-3" in c.clause
+    assert ("C-H3-3" in c.clause) == (constant == "derived")
+    assert c.details["h/t (longer side)"][0] == i["h_t"]                 # "h/t > b/t: h/t governs"
+    assert_printed(c.details["2.45 sqrt(E/Fy)"][0], p["limit_2_45"], "H.5A 2.45 sqrt(E/Fy)")
+    assert_printed(c.details["Fcr (Eq. H3-3)"][0], p["Fcr"], "H.5A Fcr")
+    assert_printed(c.nominal, p["Tn"], "H.5A Tn")
+    assert_printed(c.capacity, p[key], f"H.5A {method}")
+    assert c.factor == (0.90 if method == "LRFD" else 1.67)
+
+
+@pytest.mark.parametrize("method,key", METHODS_H5)
+@pytest.mark.parametrize("constant", ["listed", "derived"])
+def test_design_example_h5b_round_hss_torsional_strength(method, key, constant):
+    """Example H.5B (H-18, H-19, PDF 280-281): HSS5.000x0.250, 14 ft: Eq. H3-2a = 133 ksi, Eq. H3-2b = 175
+    ksi, both above 0.6 Fy = 30.0 ksi; Tn = 239 kip-in., 215 / 143 kip-in.
+    "listed": C = 7.95 in.3 as the example lists it.  "derived": no C given, so the engine takes the polar
+    moment of inertia over the radius, C = pi (D^4 - Di^4)/(32 D/2), with the listed t and D = 5.00 in.
+    (7.948 in.3)."""
+    ex = example("H.5B")
+    i, p = ex["inputs"], ex["printed"]
+    D, t = i["D"], i["t"]
+    extra = {"C": i["C"]} if constant == "listed" else {}
+    sec = DesignSection.round_hss(A=PI * (D ** 2 - (D - 2.0 * t) ** 2) / 4.0, D=D, t=t, ratio=i["D_t"], **extra)
+    c = hc.torsion(_h5_ctx(sec, method, i, i["L_ft"] * FT), Demand(method, extra={"Tr": 10.0}))[0]
+    assert c.name == hc.NAME_T and c.status == "ok" and "Eq. H3-1 with Fcr = 0.6 Fy" in c.clause
+    assert ("C-H3-1" in c.clause) == (constant == "derived")
+    assert_printed(c.details["Fcr (Eq. H3-2a)"][0], p["Fcr_H3_2a"], "H.5B Eq. H3-2a")
+    assert_printed(c.details["Fcr (Eq. H3-2b)"][0], p["Fcr_H3_2b"], "H.5B Eq. H3-2b")
+    assert_printed(c.details["Fcr"][0], p["Fcr"], "H.5B Fcr")
+    assert_printed(c.nominal, p["Tn"], "H.5B Tn")
+    assert_printed(c.capacity, p[key], f"H.5B {method}")
+
+
+def test_design_example_h5b_is_not_reproduced_with_the_user_note_constant():
+    """Why the engine does not take the User Note value of C for a round HSS: with pi (D - t)^2 t / 2 the
+    nominal strength of Example H.5B would be 30.0 x 8.317 = 249.5 kip-in., 4.4 % above the printed 239
+    kip-in. -- outside the one tolerance policy of these tests (1 %)."""
+    from design_examples import REL_TOL
+    ex = example("H.5B")
+    i, p = ex["inputs"], ex["printed"]
+    Tn = 0.6 * i["Fy"] * hc.hss_c_round_user_note(i["D"], i["t"])
+    assert Tn / p["Tn"] == pytest.approx(1.044, abs=0.001) and Tn / p["Tn"] - 1.0 > REL_TOL
+    assert 0.6 * i["Fy"] * hc.hss_c_round(i["D"], i["t"]) == pytest.approx(p["Tn"], rel=REL_TOL)
+
+
+def _h5c(method):
+    """Example H.5C: the section with the listed properties (C of Example H.5A), the context and the beam's
+    force diagrams by statics: simply supported, twist held at both ends, uniform load at 6 in."""
+    ex = example("H.5C")
+    i = ex["inputs"]
+    H, B, t = i["H"], i["B"], i["t"]
+    Ix = (B * H ** 3 - (B - 2.0 * t) * (H - 2.0 * t) ** 3) / 12.0       # not listed; decides the stronger axis only
+    sec = DesignSection.rectangular("rectHSS", A=i["Ag"], H=H, B=B, t=t, h_ratio=i["h_t"], b_ratio=i["b_t"], Ix=Ix,
+                                    ry=i["ry"], Zx=i["Zx"], J=i["J"], C=i["C"])
+    L = i["span_ft"] * FT
+    return ex, _h5_ctx(sec, method, i, L), i[method]["w_kip_per_ft"] / FT, i["eccentricity_in"], L
+
+
+@pytest.mark.parametrize("method", ["LRFD", "ASD"])
+def test_design_example_h5c_interaction_at_the_support(method):
+    """Example H.5C (H-20 to H-23, PDF 282-285): at the supports Vr = 11.0 / 7.36 kips and Tr = 66.2 / 44.2
+    kip-in.; Tr/Tc = 0.242 / 0.244 > 0.2, Eq. H3-6 = 0.166 / 0.168."""
+    ex, ctx, w, e, L = _h5c(method)
+    p = ex["printed"][method]
+    Vr, Tr = w * L / 2.0, w * L * e / 2.0
+    assert_printed(Vr, p["Vr_support"], "H.5C Vr at the support")
+    assert_printed(Tr, p["Tr_support"], "H.5C Tr at the support")
+    t, c = hc.torsion(ctx, Demand(method, Vy=Vr, extra={"Tr": Tr}))
+    assert (t.name, c.name) == (hc.NAME_T, hc.NAME_H3) and c.status == "ok" and c.passed
+    assert_printed(t.capacity, p["Tc"], "H.5C Tc")
+    assert_printed(t.ratio, p["Tr_over_Tc_support"], "H.5C Tr/Tc")
+    assert_printed(c.inputs["Vcy"][0], p["Vc"], "H.5C Vc")
+    assert c.clause == "AISC 360-22 H3.2, Eq. H3-6; Chapter G"
+    assert_printed(c.ratio, p["interaction_support"], "H.5C Eq. H3-6 at the support")
+
+
+def _h5c_stations(method, a=0.0, b=1.0, n=17):
+    ex, ctx, w, e, L = _h5c(method)
+    x = np.linspace(a * L, b * L, n)
+    f = _statics(x, w, e, L)
+    dd = design.demand_from_stations(x, f, method)
+    d = Demand(method, Vy=dd.Vy, x_Vy=dd.x_Vy, Lv_y=dd.Lv_y, extra={"x": x, "forces": f})
+    return ex["printed"][method], ctx, d, L
+
+
+@pytest.mark.parametrize("method", ["LRFD", "ASD"])
+def test_design_example_h5c_interaction_where_tr_is_20_percent_of_tc(method):
+    """Example H.5C (H-23, H-24, PDF 285-286): "the location with the largest bending moment required to be
+    considered in the interaction" is where Tr = 0.2 Tc = 54.6 / 36.2 kip-in.; there Vr = 9.07 / 6.03 kips
+    and Eq. H3-6 = 0.333 / 0.340.  The engine is given the force diagrams of the beam at 17 stations and
+    finds that point as the governing one.  (The distance x to that point and the moment there: next test.)"""
+    p, ctx, d, L = _h5c_stations(method)
+    t, c = hc.torsion(ctx, d)
+    assert c.name == hc.NAME_H3 and c.status == "ok" and c.passed
+    assert c.details["Tr/Tc"][0] == pytest.approx(0.2, rel=1e-9)
+    assert_printed(c.details["0.2 Tc"][0], p["threshold_0_2Tc"], "H.5C Tr = 0.2 Tc")
+    assert_printed(c.details["Vy"][0], p["Vr_at_x"], "H.5C Vr at x")
+    assert_printed(c.inputs["Mcx"][0], p["Mc_kipin"], "H.5C Mc")
+    assert_printed(c.ratio, p["interaction_at_x"], "H.5C Eq. H3-6 at x")
+    assert c.clause == "AISC 360-22 H3.2, Eq. H3-6; Chapter F; Chapter G"
+    # the value at the support (previous test) is smaller: the point where Tr = 0.2 Tc governs
+    assert c.ratio > p["interaction_support"] * 1.5
+
+
+@pytest.mark.parametrize("method", [
+    "LRFD",
+    pytest.param("ASD", marks=pytest.mark.xfail(strict=True, reason=(
+        "QUARANTINED, diagnosis: the example obtains x from the difference of two torsional moments rounded to "
+        "three figures, (44.2 - 36.2)/(1.84 x 6) = 0.725 ft; with the unrounded 44.16 and 0.2 x 303/1.67 = 36.29 "
+        "kip-in. the same expression gives 0.713 ft, 1.6 % less, and the moment at that point is 57.4 instead "
+        "of the printed 58.2 kip-in. (1.4 % less).  The printed threshold, Vr and interaction value at that "
+        "point are reproduced within the policy (previous test).  The tolerance is not changed.")))])
+def test_design_example_h5c_distance_to_the_point_where_tr_is_20_percent_of_tc(method):
+    """Example H.5C (H-24, PDF 286): x = 0.700 / 0.725 ft from the support and Mr = 84.6 / 58.2 kip-in.
+    there."""
+    p, ctx, d, L = _h5c_stations(method)
+    c = hc.torsion(ctx, d)[1]
+    x = min(c.x, L - c.x) / FT
+    failures = []
+    for value, printed, what in ((x, p["x_ft"], "H.5C x"), (c.details["Mrx"][0], p["Mr_at_x_kipin"], "H.5C Mr at x")):
+        try:
+            assert_printed(value, printed, what)
+        except AssertionError as exc:
+            failures.append(str(exc))
+    assert not failures, "; ".join(failures)
+
+
+@pytest.mark.parametrize("method", ["LRFD", "ASD"])
+def test_design_example_h5c_remainder_of_the_beam_torsion_neglected(method):
+    """Example H.5C (H-24, PDF 286), closing note: the remainder of the beam, where Tr <= 0.2 Tc, is checked
+    without torsion.  For that part of the beam (0.75 ft to 7.25 ft) the engine records the rule of H3.2 with
+    the threshold the example prints, 0.20 Tc = 54.6 / 36.2 kip-in., and produces no Eq. H3-6 check."""
+    p, ctx, d, L = _h5c_stations(method, 0.75 / 8.0, 7.25 / 8.0)
+    t, n = hc.torsion(ctx, d)
+    assert (t.name, n.name) == (hc.NAME_T, hc.NAME_T_NEGLECT)
+    assert n.clause == "AISC 360-22 H3.2 (threshold Tr <= 0.2 Tc)" and n.advisory and n.passed
+    assert_printed(n.capacity, p["threshold_0_2Tc"], "H.5C 0.2 Tc")
+    assert n.demand < n.capacity
+    res = design.check_member(ctx, [d])
+    names = [c.name for c in res.checks]
+    assert hc.NAME_H3 not in names and ff.NAME_Y["x"] in names and gs.NAME_VY in names
+    assert res.status == "pass"
+

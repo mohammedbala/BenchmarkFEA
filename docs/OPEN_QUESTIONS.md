@@ -19,7 +19,7 @@ Each entry gives: the question; **Where** it arises; what the software does **No
 **Change**. Source paths that begin with `design/`, `solve/`, `verify/`, `crosscheck/`, `bench/`, `oracle/` or
 `schema/`, and bare module names such as `shapes.py`, are under `src/benchfea/`; document names are under `docs/`.
 
-131 questions in 8 groups. The numbers are labels, not an order: Q127 stands in group D, next to the other questions on published sources.
+142 questions in 9 groups. The numbers are labels, not an order: Q127 stands in group D, next to the other questions on published sources.
 
 ## Decisions needed
 
@@ -35,13 +35,14 @@ The most consequential first. Each line points to the full entry.
 8. **Q2** — Notional loads without a storey concept: confirm or replace the per-node rule.
 9. **Q43** — Rigid links and diaphragms in second order: include the missing term (7.6 % on one test model) or keep the linear constraint.
 10. **Q6** — Design on first-order results: `conditional`, `incomplete`, or amplification by B1/B2.
-11. **Q34** — Torsion: keep the engine's 1 % screening rule or implement H3 for hollow sections.
+11. **Q34** — Torsion in I-shapes and built-up boxes (Section H3.3) is outside the implemented scope and blocks the design reference of every space-frame model (Q126): warping torsion in the analysis, a torsional release of such members in the generators, or a rule of the owner. H3.1 and H3.2 (HSS) are implemented; their open readings are Q136 to Q142.
 12. **Q46** — Truss-type members refusing the analysis at their own Euler load.
 13. **Q87** — Large-displacement published results (Ziemian): accept the engine's small-displacement theory with these 12 problems quarantined, or ask for a large-displacement option.
 14. **Q42** — The shear formulation in second order (Engesser, as implemented, or Haringx).
 15. **Q72** — Buckling factors: publishable without a second independent solver, or not at all.
 16. **Q101** — The split rule: the dataset was rebuilt under the new rule; confirm the rule.
 17. **Q107** — The licence: an MIT licence file was added and no decision of the owner on it is recorded; confirm it or choose another.
+18. **Q83** — AISC Design Examples C.1A–C, after the decision to accept shear deformation there: shear modulus 11,200 ksi (as the Specification states, used now) or E / 2.6, and the ASD loads as printed or unrounded — each decides one first-order target by 0.000011 in, so `c1b-first-order-asd` is quarantined; and whether the four second-order results, which are not reproduced, are kept as quarantined targets.
 
 ## A. AISC 360-22 interpretation
 
@@ -93,7 +94,7 @@ B1 needs C_m (undefined for general transverse loading), is undefined when αP_r
 Appendix 7 requires K from a sidesway buckling analysis without prescribing a method; the Commentary's methods give different K. In Eq. A-7-3 the minimum additional lateral load is printed without α while the first term has it: for ASD is the minimum 0.0042 Y_i or 0.0042 α Y_i?
 - **Where:** Appendix 7, 7.2 and 7.3, Eq. A-7-3; `verification/problems/aisc-de/` (Example C.1C).
 - **Now:** K factors are user inputs and are never computed or changed; warnings are given for K < 1 and for K = 1 without the direct-analysis settings. The first-order method of 7.3 is not implemented; the Example C.1C problems enter the lateral load as the example prints it.
-- **Change:** Whether K is ever computed; the loads of the (quarantined) C.1C problems under ASD.
+- **Change:** Whether K is ever computed; the loads of the C.1C problems under ASD.
 
 **Q9. ASD: the 1.6 load multiplier.**
 C2.1(d) analyses ASD combinations at 1.6 × the loads and divides the results by 1.6. Is the Commentary's alternative acceptable instead, and does α also multiply imposed support displacements?
@@ -245,11 +246,53 @@ The C_b increase under axial tension (H1.2) is optional and P_r varies along L_b
 - **Now:** Neither is applied.
 - **Change:** Ratios of beam-columns in tension or under mainly major-axis bending (lower with the options).
 
-**Q34. Torsion.**
-H3 gives a neglect rule (T_r ≤ 20 % of T_c) for hollow sections only and no method for open sections, where a frame element has no warping stress. When may torsion be ignored?
-- **Where:** H3.1, H3.2, H3.3; `h_combined.py` (`torsion`).
-- **Now:** H3 is not implemented. Engine rule, not AISC: torsion is ignored only if the St. Venant shear stress estimate is ≤ 1 % of 0.6F_y; otherwise `notChecked`, and the member is `incomplete`.
-- **Change:** Implementing H3.1/H3.2 for hollow sections would replace the 1 % rule there by the Specification's 20 %; many generated members would stop being `incomplete`; tier F needs coverage either way.
+**Q34. Torsion in members that are not HSS (Section H3.3).**
+H3.3 limits three stresses under torsion combined with the other forces: the normal stress (Eq. H3-7), the shear stress (Eq. H3-8) and a buckling stress "determined by analysis" (Eq. H3-9). The stresses are those of an elastic analysis of the cross-section (Commentary), so for an open section they include the warping normal and warping shear stresses. The engine's members carry uniform (St. Venant) torsion only, and the Specification gives no expression for the buckling stress. It also gives no rule for neglecting a small torsional moment in such a member (the 20 % rule of H3.2 is for HSS). When may torsion in an I-shape or a built-up box be ignored, and how is it to be checked when it may not?
+- **Where:** H3.3 and its Commentary (pp. 16.1-87, 16.1-416); `h_combined.py` (`_non_hss_torsion`); LIMITS.md 3.4; VERIFICATION.md 2 (tier F).
+- **Now:** H3.1 and H3.2 are implemented for round and rectangular HSS (Q136 to Q142). For every other member torsion is outside the implemented scope and the output says so: engine rule, not AISC: the torsional moment is ignored only if the St. Venant shear stress estimate is ≤ 1 % of 0.6F_y (advisory record); otherwise `notChecked`, and the member is `incomplete`. Neither record can have tier F coverage, so the design results of a model in which a non-HSS member carries torsion are never a verified reference (Q126).
+- **Change:** Three ways were seen, none taken: (a) warping torsion in the analysis (a seventh degree of freedom per node) and the stress analysis of H3.3 — Example H.6 of the Design Examples, the only one for a W-shape, takes its stresses from charts of AISC Design Guide 9, which was not opened; (b) a modelling decision in the generators that I-shaped members are released in torsion at their ends, so that they carry none; (c) a decision of the owner that the screening record does not count as a used check, which changes the tier F rule. The 1 % threshold itself stays an engine rule in every case but (a).
+
+**Q136. H3.2: is the 20 % threshold a property of the member or of each point along it?**
+The first sentence of H3.2 compares "the required torsional strength, T_r" with 20 % of T_c without saying where; the second limits the interaction "at the point of consideration". Example H.5C of the Design Examples applies the threshold point by point: it evaluates Eq. H3-6 at the support and at the point where T_r = 0.2T_c, and leaves the rest of the beam, where T_r ≤ 0.2T_c, to the checks without torsion.
+- **Where:** H3.2 (p. 16.1-86); Design Examples H.5C (H-23, H-24); `h_combined.py` (`torsion`, `_h3_interaction`).
+- **Now:** Point by point, as the example. Eq. H3-6 is evaluated where T_r ≥ 0.2T_c — at the stations, at the points where T_r = 0.2T_c and at its maximum between stations (found numerically) — and the rest of the member is left to H1 and Chapters D to G. A member whose largest T_r does not exceed 0.2T_c gets the record "torsion neglected in the interaction".
+- **Change:** With the member reading Eq. H3-6 would be evaluated along the whole member once its largest T_r exceeds the threshold. It is never smaller than the H1 value at the same point, so the reported interaction would rise (in Example H.5C from 0.333 to 0.69 at midspan, the value the flexure check gives there anyway).
+
+**Q137. The torsional constant C of a round HSS: the User Note of H3.1 or the Commentary?**
+The User Note says C "may be conservatively taken as" π(D − t)²t/2. Commentary Eq. C-H3-1 defines C as the polar moment of inertia divided by the radius, π(D⁴ − D_i⁴)/(32·D/2), and gives the User Note's expression as its approximation. The approximation is the LARGER of the two (1.7 % at D/t = 60, 4.6 % at D/t = 21.5, 9.8 % at D/t = 10), so it is not conservative. Example H.5B lists C = 7.95 in.³, which is the polar moment over the radius (7.948) and not the User Note value (8.317); with the latter its printed strength is missed by +4.4 %.
+- **Where:** H3.1 User Note (p. 16.1-86); Commentary p. 16.1-414; `h_combined.py` (`hss_c_round`, `hss_c_round_user_note`); `tests/test_design_combined.py` (`test_design_example_h5b_is_not_reproduced_with_the_user_note_constant`).
+- **Now:** The C listed in the shapes database is used for a named shape. Otherwise: round — the polar moment over the radius, cited as `Eq. C-H3-1`, with the User Note value shown in the details as not used; rectangular — the User Note formula (the same as Commentary Eq. C-H3-3), which reproduces Example H.5A within 0.3 %. The wall thickness in the file is the design wall thickness (Q18).
+- **Change:** With the User Note value the torsional strength of every section of type `pipe` would be higher: by 3 % at D/t = 34 and by 12 % at D/t = 8, the range of the generated pipe sizes.
+
+**Q138. Eq. H3-6 for a round HSS: which shear and which moments?**
+H3.2 takes V_r/V_c as "the larger value for the x- or y-axis" and has one term each for M_rx and M_ry. A round section has no such axes.
+- **Where:** H3.2; G5; F8; `h_combined.py` (`_h3_interaction`); Q21 and Q32 (the same choice in Chapter G and in H1).
+- **Now:** The resultant shear force against the G5 strength and the resultant moment as one flexural term against the F8 strength, as in the engine's other checks of round sections. The resultant shear is not smaller than either component (up to 41 % larger); the single moment term is smaller than the sum of two terms (by up to 29 %).
+- **Change:** The literal reading: the larger of the two shear components and the sum of the two moment ratios.
+
+**Q139. Torsion of a built-up box section: H3.1 or H3.3?**
+H3.1 and H3.2 are worded for HSS, which the Glossary defines as a section produced to one of the product specifications of A3.1a(b); H3.3 covers "non-HSS members". The Commentary says the critical stresses of H3.1(b) are those of G4 with k_v = 5, and G4 covers box sections as well as HSS.
+- **Where:** H3.1, H3.3, Glossary; `design/section.py` (type `box` is a built-up box, never an HSS); `h_combined.py`.
+- **Now:** A `box` is treated as a non-HSS member: its torsion is outside the implemented scope (Q34). A rectangular HSS exists in the engine only as a named shape of the shapes database.
+- **Change:** With H3.1 and H3.2 applied to built-up boxes their torsion would be checked (with the User Note torsional constant, which assumes rounded corners, or with 2t times the mid-line area). In the 50 generated models examined no box carries a torsional moment, so no design reference would change.
+
+**Q140. Eq. H3-2a: which length is "the length of the member"?**
+The equation has L, "length of member", without reference to torsional restraints or to the part of the member that carries torsion.
+- **Where:** H3.1(a); `h_combined.py` (`torsional_strength`).
+- **Now:** The length of the design member (the chain of analysis members between its ends).
+- **Change:** Only round sections whose Eq. H3-2b value is below 0.6F_y, i.e. D/t above (E/F_y)^(2/3) (69 for F_y = 345 MPa); none of the generated pipe sizes is that slender.
+
+**Q141. Tier F evidence for Section H3.**
+(a) `Sec. H3.2` (torsion neglected up to 20 % of T_c) is credited through the threshold moment 0.20T_c that Example H.5C prints (54.6 and 36.2 kip-in.), reproduced on the part of the beam that the example says is checked without torsion; the example prints no check of that part. (b) For a round HSS whose F_cr is the limit 0.6F_y the check cites Eq. H3-1 only; Eq. H3-2a and H3-2b are evaluated and shown but not cited, so Example H.5B (both above 0.6F_y) does not credit them and they stay partial, like Eq. H3-4 and H3-5. (c) Example H.5C is not reproduced end to end: the input format has no distributed torsional member load, so the test gives the engine the force diagrams of the beam (statics) and the section values the example prints. (d) For ASD the distance x to the point where T_r = 0.2T_c and the moment there are outside the 1 % policy (−1.6 %, −1.4 %): the example subtracts two torsional moments rounded to three figures. Quarantined as an expected failure; the interaction value at that point is inside the policy.
+- **Where:** `tests/test_design_combined.py` (Examples H.5A to H.5C), `tests/test_design_endtoend.py` (H.5A, H.5B); `verify/design_coverage.json`.
+- **Now:** As described; 6 of the 10 items of H3 are covered and none needs the shapes database.
+- **Change:** If (a) is not accepted `Sec. H3.2` loses its coverage and an HSS with any torsion blocks a design reference. A distributed torsional load in the input format would allow (c) end to end.
+
+**Q142. Eq. H3-6 without axial force and moment.**
+The Commentary to H3.2 says that where normal effects are absent the square of (V_r/V_c + T_r/T_c) under-states the interaction and that the unsquared sum is the more accurate measure. The Specification text has the squared form only.
+- **Where:** H3.2 and Commentary p. 16.1-416; `h_combined.py` (`_h3_interaction`).
+- **Now:** The squared form as printed. Whether the limit of 1.0 is met is the same for both; the check adds a note with the unsquared sum when there is no axial force or moment at the governing point.
+- **Change:** The reported utilisation only (0.64 instead of 0.80, for instance).
 
 **Q35. Deflection checks.**
 Chapter L gives no limits, combinations or reference lengths. Is deflection measured from the chord through the member ends; what is the reference for a cantilever; are combinations analysed with reduced stiffness admissible; is second-order analysis required?
@@ -454,7 +497,7 @@ The data set stores doubles and displays three or two decimals. Is the displayed
 **Q67. Tier F: what must be covered, and at what granularity?**
 (a) Should classification cases and advisory checks (slenderness, torsion screening) block a design reference? (b) Should a `notChecked` item with zero demand block, or only limit states with a demand ("used" = utilisation above 10⁻⁹, as implemented)? (c) A reproduced strength credits every clause item of its check, including classification cases reached with ratios the test invented. (d) Side (a) is recognised by a test naming convention. (e) Is coverage per equation the right unit, or per limit state and shape?
 - **Where:** VERIFICATION.md 2 (tier F), 7; `verify/tier_f.py`; `tools/build_design_coverage.py`.
-- **Now:** As in (b) and (c); 65 of the 80 items of the registry are fully covered; not fully covered are E4-1/E4-2, E7-7, F3-2, F6-3, F6-4, F7-5, F7-6, F8-2 to F8-4, G2-10, G2-11, Table B4.1a Case 8 and Table B4.1b Case 21. The torsion screening record (an engine rule, with a nonzero value) blocks, as every used check does; it is not credited (see Q126). Sections L1/L2 (deflection limits) are covered.
+- **Now:** As in (b) and (c); 71 of the 90 items of the registry are fully covered; not fully covered are E4-1/E4-2, E7-7, F3-2, F6-3, F6-4, F7-5, F7-6, F8-2 to F8-4, G2-10, G2-11, H3-2a, H3-2b, H3-4, H3-5, Table B4.1a Case 8 and Table B4.1b Case 21. The torsion screening record of a member that is not an HSS (an engine rule, with a nonzero value) blocks, as every used check does; it is not credited (see Q34, Q126). Sections L1/L2 (deflection limits) are covered.
 - **Change:** Whether most generated models can have a verified design reference. With Eq. F2-7 and Section F3.1 covered, models whose only gap was one of those now can (VERIFICATION.md 2). The committed dataset was rebuilt on this registry: it holds 134 design tasks and 434 tasks that use design results, all on continuous beams, portal frames, plane multi-storey frames, braced frames and a few stair frames; 84 attempts and the design task of 130 verified cells remain blocked by tier F (data card, "Quarantine log").
 
 **Q68. How are the tier-F gaps to be closed?**
@@ -552,10 +595,11 @@ Which I_x, area, shear area and shear modulus were used for the benchmark member
 - **Change:** Nothing measurable at the Commentary's tolerance; the with-shear deflections move by a few tenths of a percent with another shear area.
 
 **Q83. AISC Design Examples C.1A–C: the analysis model behind the figures.**
-Does the software behind the figures include shear deformation, and with which shear areas; why is its second-order amplification smaller than the engine's; how are the leaning column and its link modelled?
-- **Where:** Design Examples v16.0, pp. C-2 to C-17; `verification/problems/aisc-de/README.md`, `diagnosis_shear.py`.
-- **Now:** All ten problems quarantined. The shapes are given by name (properties from the shapes database at run time); the model as the source states it, without shear deformation, misses 4 or 5 of 7 printed targets in every problem (first-order drift 1.8–2.2 % too small). Diagnosis only, in no model: with shear deformation and the engine's shear area d·t_w, all 42 printed numbers of the six first-order problems are reproduced at printed precision; the four second-order problems are still missed (drift 2.5–3.9 % too large), cause not established.
-- **Change:** If the owner accepts that the source's software includes shear deformation with A_sy = d·t_w, six first-order problems could be rebuilt with it and would pass; the four second-order problems stay quarantined either way.
+Does the software behind the figures include shear deformation, and with which shear areas and shear modulus; were its loads the rounded numbers of the figure; why is its second-order amplification smaller than the engine's; how are the leaning column and its link modelled? The examples say only "analysis software that accounts for both P-Δ and P-δ effects"; their text and figures hold no statement on shear deformation, shear areas or G.
+- **Where:** Design Examples v16.0, pp. C-2 to C-17; `verification/problems/aisc-de/README.md`, `quarantine.py`, `diagnosis_shear.py`.
+- **Now:** The project owner decided to accept shear deformation in these frames. It is a modelling assumption, accepted because it reproduces the first-order results; the source does not state it, and the problems are therefore no independent confirmation of the engine's shear deformation or of its shear-area definition. Every problem carries it in `ownerAcceptedAssumptions`, which `benchfea verify` and the verification report print with the outcome. Entered: A_sy = d·t_w (the engine's labelled definition; the database lists no shear area) and G = 11,200 ksi (AISC 360-22 Section E4), times 0.8 in Example C.1A like E (Section C2.3(a)). Result at the unchanged tolerance (half a unit of the last printed digit): five first-order problems reproduce all their targets and are active; `c1b-first-order-asd` misses its drift by 1.02 times the tolerance (0.154489 in against the printed 0.155 in) and is quarantined; the four second-order problems miss 2 to 5 of 7 targets (drift 2.5–3.9 % too large) and are quarantined, cause not established.
+- **Open, not decided by the result:** (a) G = 11,200 ksi as the Specification states, or E / 2.6 = 11,154 ksi (Poisson's ratio 0.3)? With E / 2.6 the missed first-order target passes (1.00 times the tolerance). (b) The ASD loads of C.1A and C.1B as the figure prints them (0.614 kip, 154 kips) or unrounded (0.6144 kip, 153.6 kips)? With the unrounded loads the same target passes too. All 42 first-order numbers are reproduced only for a shear stiffness between 0.9915 and 0.9962 times the one entered. (c) Second order: three of the four printed sets of base shears are not in horizontal equilibrium with the printed drift on the displaced frame (short by 0.004 to 0.008 kip, a check of the source's own numbers), and a P-Δ iteration stopped after 3 steps (C.1A) or 2 steps (C.1B) would give the printed drifts — a conjecture; the same estimate does not reproduce the other targets. Were the printed second-order results taken from an iteration that had not converged?
+- **Change:** (a) or (b) answered one way: `c1b-first-order-asd` becomes active. (c): the four second-order problems could be rebuilt or dropped as targets; until then they stay quarantined.
 
 **Q84. Ziemian frame 3: first-order mismatch.**
 First-order displacements differ by up to 1.4·10⁻³ with alternating sign between column lines, although the critical load ratio reproduces to 6.5·10⁻⁶. Are the loads of the published runs the ones listed?
@@ -648,10 +692,10 @@ STAAD: about nine pages not transcribed (one with 28 end moments of a hand metho
 - **Change:** More problems and tier-F coverage.
 
 **Q127. Verification problems that name a shape: values in the repository, or the database at run time?**
-A published problem that names an AISC shape and prints no properties needs a handful of listed values (two to four numbers per shape). The terms of the Shapes Database were not seen (Q97 a), so no value is committed: such a problem holds `model.template.json`, an input file that names the shape, the engine completes it from the user's database when the problem is run, and without the database the problem is reported as *not run* — neither passed nor failed. May the few values of a named shape be committed as the problem's data instead? A second question, raised by the Design Examples frame and by one re-examined vendor page together: the printed first-order results of the Design Examples' software and the vendor program's printed result agree with shear deformation at A_sy = d·t_w, and neither source says so — may that be taken as the model of such a source?
+A published problem that names an AISC shape and prints no properties needs a handful of listed values (two to four numbers per shape). The terms of the Shapes Database were not seen (Q97 a), so no value is committed: such a problem holds `model.template.json`, an input file that names the shape, the engine completes it from the user's database when the problem is run, and without the database the problem is reported as *not run* — neither passed nor failed. May the few values of a named shape be committed as the problem's data instead? A second question, raised by the Design Examples frame and by one re-examined vendor page together: the printed first-order results of the Design Examples' software and the vendor program's printed result agree with shear deformation at A_sy = d·t_w, and neither source says so — may that be taken as the model of such a source? For the Design Examples frame the owner has answered: shear deformation is accepted there as a labelled assumption (Q83). The vendor page is not covered by that decision.
 - **Where:** `verify/problems.py` (`model.template.json`, outcome `not-run`); `verification/problems/aisc-commentary/`, `aisc-de/`; `verification/problems/staad/README.md` ("re-examined with the shapes database").
-- **Now:** 42 problems need the database at run time (32 Commentary, 10 Design Examples). The two STAAD pages that name AISC shapes stay excluded: shear deformation and shear areas are not stated on the pages and decide the result at the printed precision. A program's own results are never targets.
-- **Change:** With values committed, the 42 problems would run for every user and in continuous integration. With the shear-area reading accepted, six Design Examples problems and possibly one STAAD page could be added.
+- **Now:** 42 problems need the database at run time (32 Commentary, 10 Design Examples). The Design Examples frame includes shear deformation as an owner-accepted assumption (Q83). The two STAAD pages that name AISC shapes stay excluded: shear deformation and shear areas are not stated on the pages and decide the result at the printed precision. A program's own results are never targets.
+- **Change:** With values committed, the 42 problems would run for every user and in continuous integration. With the shear-area reading accepted for the vendor page as well, possibly one STAAD page could be added.
 
 ## E. Benchmark design
 
@@ -828,11 +872,11 @@ Example F.8A prints 46.3 / 30.8 kip-ft (Manual Table 3-13) for the HSS8×8×3/16
 - **Now:** Reported as an expected failure with this diagnosis; the tolerance is unchanged; the table's method is unknown (Manual not opened).
 - **Change:** Whether the effective section modulus should include the shift of the neutral axis; flexural strength of slender-flange HSS by about 2 %.
 
-**Q126. The torsion screening record blocks design references.**
-The record is the engine's rule, not Specification text, so tier F cannot credit it. Options: implement Section H3 with hand calculations and reproductions of Examples H.5A to H.6; or decide that an advisory record does not count as "used".
-- **Where:** `h_combined.py` (screening); `verify/tier_f.py`; Q67 (a).
-- **Now:** It blocks. Nothing was changed.
-- **Change:** Design references of space-frame models with small torsional moments. In the committed dataset Section H3 / the screening record is named by 64 of the 84 attempts that tier F quarantined and by 110 of the 130 verified cells whose design task is not served; no model of the families `multistorey_3d`, `pipe_rack` and `diaphragm_frame` has a verified design reference.
+**Q126. Torsion blocks the design reference of every space-frame model.**
+Sections H3.1 and H3.2 are now implemented for round and rectangular HSS, with hand calculations and reproductions of Examples H.5A, H.5B and H.5C (Q141). This did not unblock the space-frame models: in all 22 models of `multistorey_3d`, `pipe_rack`, `diaphragm_frame` and `stair_frame` (levels 3 and 4) examined (seeds 0 and 1 of each level), the torsional moments are in I-shaped beams and columns, never in the pipes or boxes (which are pin-ended braces, struts and posts). Torsion of an I-shape is Section H3.3, which is outside the implemented scope (Q34); the record such a member gets is the engine's rule, not Specification text, so tier F cannot credit it.
+- **Where:** `h_combined.py` (`_non_hss_torsion`); `verify/tier_f.py`; Q34; Q67 (a); VERIFICATION.md 2.
+- **Now:** It blocks, under the unchanged tier F rule: a used check that is `notChecked` or cites an item without coverage fails the tier. The items named are now `Sec. H3.3` and `engine rule: screening rule`.
+- **Change:** Design references of space-frame models with small torsional moments. In the committed dataset Section H3 / the screening record is named by 64 of the 84 attempts that tier F quarantined and by 110 of the 130 verified cells whose design task is not served; no model of the families `multistorey_3d`, `pipe_rack` and `diaphragm_frame` has a verified design reference. The committed dataset was not rebuilt after H3.1 and H3.2 were implemented; the set of covered items changed (six items of H3 were added), so its coverage digest is no longer the current one (Q128).
 
 **Q128. What a rebuild of the dataset must change: the key of a case.**
 Whether design results are a verified reference depends on which clause items the tier-F registry covers. When Eq. F2-7 and three other items gained coverage, the tasks of existing cases changed (a design ratio in predict and repair tasks, design-only cases, design tasks). Two ways to give the changed tasks new ids were open: raise `TASK_VERSION`, which also seeds the generator chain and so redraws every base model; or add to the key a digest of the set of covered items, which leaves the base models as they were.
@@ -856,4 +900,33 @@ The public manifest names no curve ball, and a test searches every file under `d
 No value of the database is in the repository; a search of every tracked file for the Readme text and for clusters of the listed numbers of a row found only values that the AISC Design Examples, the Ziemian data set, the textbook or the vendor pages print for their own examples. But `docs/VERIFICATION_REPORT.md` is generated with the database present and prints the engine's results for the 42 problems that name a shape (deflections and moments of the W14×48 of the Commentary problems, and of the frame of Examples C.1A to C.1C). A result is not a listed value, yet a listed value can in principle be worked back from one (the moment of inertia of the W14×48 from a first-order deflection; the Commentary's own table gives the same number to three figures).
 - **Where:** `tools/build_verification_report.py`; `docs/VERIFICATION_REPORT.md`, the sections of `aisc-commentary` and `aisc-de`; README.md (the summary block copied from the report).
 - **Now:** The report is committed as generated with the database present, and says so. Nothing else that is generated depends on the database (the dataset, the coverage registry and the evidence summary hold no result computed from it other than counts, relative differences and test names).
-- **Change:** If the owner reads "anything copied from it" to include such results, the committed report must be generated without the database (the 42 problems then appear as not run and the counts read 77 passed, 54 quarantined, 42 not run).
+- **Change:** If the owner reads "anything copied from it" to include such results, the committed report must be generated without the database (the 42 problems then appear as not run and the counts read 77 passed, 54 quarantined, 42 not run; with the database they read 114 passed, 59 quarantined).
+
+## I. Private validation sets (reference R14)
+
+The content of the private set is not in this repository ([VERIFICATION.md](VERIFICATION.md) 3.1); the
+questions are worded without it. The holder of the set finds the measured numbers in its own README.
+
+**Q132. A vendor example that cannot be built from the manual: the seven-storey frame of R14.**
+Analysis Example 7 of R14 ("Seven-Story Plane Frame, Gravity and Lateral Loads Analysis") is the manual's one static multi-storey case in the engine's scope (lateral loads; three results on which three programs agree). The manual identifies the members only as older W-shapes by depth and weight, says that their properties were entered explicitly, and prints neither those properties nor the modulus of elasticity; none of the results is statically determinate. Two of the seven designations exist in the supplied shapes database, the others do not, and an older shape of the same designation need not have today's properties.
+- **Where:** the private set's README (classification table); REFERENCES.md, R14.
+- **Now:** Not used. No property was guessed and no shape of the current database was substituted.
+- **Change:** With the vendor's input file for that example (the manual names it), the verification manual of the other program it cites, or the owner's own source for the historic shapes, the problem could be built; it would be the only multi-storey frame under lateral load with independent results in either the published or the private set.
+
+**Q133. "Axial deformation is neglected" in a published statement: how may a model say that?**
+The engine has no option for an axially rigid member. A source that neglects axial deformation and prints no area can be modelled only with a stand-in: areas multiplied by a large factor. For Analysis Example 1 of R14 the factor was fixed at 10^6 before any run. All targets are reproduced and the two foreign solvers agree, but the reciprocity check of tier D (4·10⁻⁹ against 10⁻⁹) and the member-split check of tier E do not pass on that model: the stiffness contrast costs the digits those checks ask for. Measured with nothing else changed: the checks pass for every factor up to 10^5 and fail from 10^6; the printed values need a factor above about 2·10^4. With the true areas the beam moments differ from the printed ones by 2.8 %.
+- **Where:** the private problem `ex01-plane-frame-beam-span-loads` and its diagnosis; `verify/tier_d.py` (reciprocity), `verify/tier_e.py` (member split).
+- **Now:** The problem is quarantined as a whole with that diagnosis. The factor was not changed after the runs, and no tolerance was touched.
+- **Change:** If the owner accepts 10^5 as an owner-accepted assumption, the problem becomes active. Vertical supports at the column tops — the same statement without a stiffness contrast — are no way out: measured, every target is then reproduced to 10⁻¹⁴, but every node displacement of the model is zero, and tiers C and E compare round-off with round-off and do not pass (the situation of `staad/frame-support-settlement`). The same question arises for the published problems recomputed "without axial deformation" in a diagnosis (`verification/problems/staad/quarantine.py`), where the factor is a choice of this project too.
+
+**Q134. Two values of one section property on the page of a hand calculation.**
+The bending example of R14 ("AISC 360-05 Example 001", repeated as "AISC 360-10 Example 001") states the major-axis section modulus once to three figures under its properties and uses a five-figure value inside its formulas. Four intermediate values of its hand calculation depend on which one is meant, at the fifth and sixth figure; at printed precision they are reproduced with one value and not with the other. The final strengths are reproduced or missed by 2·10⁻⁵.
+- **Where:** the private runner `design_comparisons.py` and its diagnoses.
+- **Now:** The value stated as the property is used; the four values are quarantined with the measured diagnosis; the variant with the other value is reported as diagnosis only.
+- **Change:** Nothing in the engine. With the other value three of the four become reproduced targets. It is one more case of Q64 (printed precision against hand-rounded values).
+
+**Q135. Thin-wall J and C_w of a parametric I-section against the conventions of a hand calculation.**
+For an I-section given by its dimensions the engine takes J = (2 b_f t_f³ + (d − t_f) t_w³)/3 and C_w = t_f b_f³ (d − t_f)²/24 (web between the flange centre lines; flanges only). The compression example of R14 sums b t³/3 with the clear web height and takes C_w = I_y (d − t_f)²/4 with the I_y of the whole section. On its built-up section the two differ by 1.2·10⁻³ in J and 2.3·10⁻⁴ in C_w; AISC 360-22 prescribes neither (its User Note to F2 gives C_w = I_y h_o²/4 for I-shapes with rectangular flanges).
+- **Where:** `sections.py` (documented approximations of the parametric I-section); private problem `aisc360-ex002-built-up-compression-printed`.
+- **Now:** The engine's formulas are unchanged and listed as approximations in every results document; the two printed values are quarantined with that diagnosis.
+- **Change:** Torsional and lateral-torsional buckling strengths of parametric I-sections by less than 0.1 %.

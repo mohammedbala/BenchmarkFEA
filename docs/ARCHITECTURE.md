@@ -346,7 +346,7 @@ Package layout (`src/benchfea/design/`):
 | `base` | `DesignContext`, `Demand`, the check builders `strength_check`, `limit_check`, `not_checked`, `refused` |
 | `section` | `DesignSection`: design view of a section (shape family, rolled / built-up, plate elements with width, thickness, ratio and provenance); `DesignSection.from_model(section)` and the constructors `i_shape`, `rectangular`, `round_hss`, `unsupported` |
 | `demands` | `member_stations`, `demand_from_stations`, `member_demands`, `distance_to_zero` (L_v of G5) |
-| `aisc360_22/` | `b4_classification` (B4.1, Tables B4.1a/b), `d_tension` (D1–D3), `e_compression` (E2, E3, E4-2, E7), `g_shear` (G2.1, G4, G5, G6), `f_flexure` (F1 Cb, F2, F3, F6, F7, F8), `h_combined` (H1.1, H1.2; torsion screening; App. 8.1.2 formulas), `serviceability` (deflection limits) |
+| `aisc360_22/` | `b4_classification` (B4.1, Tables B4.1a/b), `d_tension` (D1–D3), `e_compression` (E2, E3, E4-2, E7), `g_shear` (G2.1, G4, G5, G6), `f_flexure` (F1 Cb, F2, F3, F6, F7, F8), `h_combined` (H1.1, H1.2; H3.1, H3.2 for HSS; torsion screening for other members; App. 8.1.2 formulas), `serviceability` (deflection limits) |
 
 **Limit-state function** (the unit every chapter module is made of; each module
 lists its functions in `LIMIT_STATES`, an edition concatenates them):
@@ -428,8 +428,10 @@ only A). `DesignSection` constructors accept tabulated ratios (`bf/2tf`,
 * **Chapter H** (`h_combined`): `h1_interaction`, `interaction` (Eq. H1-1a/b at every station AND at the
   stationary points of the interaction between stations — moments by the `Diagram` cubics, axial force
   linear, so the result does not depend on `resultStations` for the loads of the format — with the
-  concurrent demands against the member's governing available strengths), `torsion` (H3 not implemented:
-  engine screening rule τ_t ≤ 1 % of 0.6 Fy, else `notChecked`), `cm_a_8_4`, `pe1_a_8_5`, `b1_a_8_3`
+  concurrent demands against the member's governing available strengths), `torsion` (round and rectangular HSS: `torsional_strength` by
+  H3.1, then either the H3.2 record that torsion is neglected, T_r ≤ 0.2 T_c, or Eq. H3-6 where T_r exceeds
+  it, evaluated point by point; any other member: H3.3 is not implemented — engine screening rule
+  τ_t ≤ 1 % of 0.6 Fy, else `notChecked`, both saying that torsion is outside the scope), `cm_a_8_4`, `pe1_a_8_5`, `b1_a_8_3`
   (formulas only — B1/B2 are never applied automatically).
 * **Deflections** (`serviceability`): `deflection_checks(model, results, id)`: per entry of
   `deflectionLimits`, the largest deflection relative to the chord through the design-member ends over the
@@ -455,7 +457,7 @@ only A). `DesignSection` constructors accept tabulated ratios (`bf/2tf`,
 Limits of this part (for LIMITS.md):
 
 * Not implemented → `notChecked`: I-shapes with noncompact / slender webs (F4, F5); rectangular sections
-  with slender webs (Eq. F7-7); round HSS with D/t ≥ 0.45 E/Fy; F9–F13; H1.3, H2, H3 (torsion), H4;
+  with slender webs (Eq. F7-7); round HSS with D/t ≥ 0.45 E/Fy; F9–F13; H1.3, H2, H3.3 (torsion of members that are not HSS), H4; rectangular HSS with h/t > 260 in torsion;
   Appendix 8 B1/B2 as an automatic amplification; an I-shape whose local-z inertia is not the larger one;
   a rectangular section bent about local y when that is its strong axis (LTB).
 * LTB bracing: only `bracing.topFlange` / `bottomFlange` (member ends are brace points); twist braces

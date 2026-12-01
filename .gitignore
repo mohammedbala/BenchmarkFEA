@@ -17,5 +17,6 @@ aisc-shapes-database*
 /*.results.json
 /*.design.json
 
-# Private validation sets built from material that may not be redistributed
+# Private validation sets (docs/VERIFICATION.md, "Private validation sets"): problems built by a user from
+# material that may not be redistributed. Nothing under this directory is ever part of the repository.
 verification/private/

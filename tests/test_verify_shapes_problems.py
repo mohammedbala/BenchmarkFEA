@@ -9,6 +9,10 @@ The first part uses a MADE-UP database (the invented rows of tests/test_shapes_r
 nothing else.  The second part checks the committed library (aisc-commentary, aisc-de): what is committed
 needs no database and holds no section number; with the user's real database (fixture ``shapes_db``,
 skipped without it) the statements of the READMEs and of quarantine.py are recomputed.
+
+The Design Examples frames (aisc-de) include shear deformation, which their source does not state: an
+assumption accepted by the project owner, carried in ``ownerAcceptedAssumptions`` of problem.json and
+printed with every outcome (last part).
 """
 import csv
 import importlib.util
@@ -223,23 +227,147 @@ def test_commentary_benchmarks_with_the_database_properties_meet_every_target(sh
     assert worst < 0.0045                              # README: at most 0.40 % (the tolerance is 3 % / 5 %)
 
 
-def test_design_example_frames_stay_quarantined_and_their_diagnosis_is_what_the_numbers_show(shapes_db):
-    """aisc-de: on the model as the source states it (no shear deformation) every problem misses printed
-    targets -> quarantined.  The diagnosis (quarantine.py) says: with shear deformation and the engine's
-    labelled shear areas the six first-order problems reproduce all 42 targets, the four second-order
-    problems do not.  Recomputed here; the diagnosis is not a way to pass and changes no status."""
-    spec = importlib.util.spec_from_file_location("aisc_de_quarantine", DE / "quarantine.py")
-    q = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(q)
+def _de_module(name):
+    spec = importlib.util.spec_from_file_location("aisc_de_" + name, DE / (name + ".py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+DE_ACTIVE = {"c1a-first-order-lrfd", "c1a-first-order-asd", "c1b-first-order-lrfd", "c1c-first-order-lrfd",
+             "c1c-first-order-asd"}
+DE_MISSED = {"c1b-first-order-asd": 1, "c1a-second-order-lrfd": 2, "c1a-second-order-asd": 5,
+             "c1b-second-order-lrfd": 5, "c1b-second-order-asd": 4}
+
+
+def test_design_example_frames_say_that_their_shear_deformation_is_an_owner_accepted_assumption():
+    """aisc-de (no database needed): every model includes shear deformation with the Specification's G
+    (times the stiffness factor of the example), and every problem says in ``ownerAcceptedAssumptions``,
+    in its analysis text and in its limits note that the source does not state it, that the project owner
+    accepted it because it reproduces the first-order results, and that the problem is therefore no
+    independent confirmation of the engine's shear deformation or shear-area definition."""
+    q = _de_module("quarantine")
+    assert set(q.QUARANTINE) == set(DE_MISSED)
     for d in _named(DE):
-        spec_, stated = _targets(d)
-        _, with_shear = _targets(d, shear=True)
-        assert spec_.status == "quarantined" and d.name in q.QUARANTINE
-        assert json.loads(spec_.model_path.read_text())["analysis"]["shearDeformation"] is False
-        missed = sum(not r.passed for r in stated)
-        assert missed >= 4 and f"{missed} of 7 printed targets are missed" in spec_.quarantine["diagnosis"]
-        missed_shear = sum(not r.passed for r in with_shear)
-        if "first-order" in d.name:
-            assert missed_shear == 0
-        else:
-            assert missed_shear >= 2 and f"still misses {missed_shear} of 7" in spec_.quarantine["diagnosis"]
+        spec = load_problem(d)
+        raw = json.loads(spec.model_path.read_text())
+        k = 0.8 if d.name.startswith("c1a") else 1.0
+        assert raw["analysis"]["shearDeformation"] is True
+        assert raw["materials"]["M"]["E"] == pytest.approx(k * 29000.0)
+        assert raw["materials"]["M"]["G"] == pytest.approx(k * 11200.0) and "nu" not in raw["materials"]["M"]
+        text = " ".join(spec.owner_accepted_assumptions)
+        assert len(spec.owner_accepted_assumptions) == 2
+        for phrase in ("The source does not state", "A_sy = d t_w", "11,200 ksi", "project owner accepted",
+                       "NOT an independent confirmation"):
+            assert phrase in text, (d.name, phrase)
+        assert "accepted by the project owner" in spec.analysis and "ownerAcceptedAssumptions" in spec.analysis
+        assert "does not confirm the engine's shear deformation" in spec.limits_note
+        assert spec.status == ("active" if d.name in DE_ACTIVE else "quarantined")
+        if spec.status == "quarantined":
+            assert "assumption accepted by the project owner" in spec.quarantine["diagnosis"]
+    readme = (DE / "README.md").read_text()
+    assert "not an independent confirmation of the engine's shear deformation" in readme
+    assert "published + owner-accepted assumption" in readme
+
+
+def test_design_example_frames_results_and_diagnoses_are_what_the_numbers_show(shapes_db):
+    """aisc-de with the user's database, tolerance unchanged (half a unit of the last printed digit):
+    five first-order problems reproduce all 7 targets; C.1B first order ASD misses the drift by 1.02 times
+    the tolerance; the four second-order problems miss 2 to 5.  The numbers of quarantine.py and README.md
+    (alternatives measured and NOT adopted, the window of the shear stiffness, the statics check of the
+    source's own printed numbers, the truncated-iteration estimate) are recomputed here."""
+    diag = _de_module("diagnosis_shear")
+    stated_total = 0
+    for d in _named(DE):
+        spec_, rows = _targets(d)
+        assert [r.actual for r in rows] == [r.actual for r in diag.evaluate(d)]   # the diagnosis' 'model' IS the model
+        n = sum(not r.passed for r in rows)
+        assert n == DE_MISSED.get(d.name, 0), d.name
+        stated = sum(not r.passed for r in _targets(d, shear=False)[1])
+        assert stated in (4, 5)
+        stated_total += stated
+        text = (spec_.quarantine or {}).get("diagnosis", "")
+        if "second-order" in d.name:
+            assert f"{n} of 7 printed targets are missed" in text and f"Without shear deformation {stated} of 7" in text
+            assert f"{rows[0].actual:.5f} in" in text and "cause is NOT established" in text
+            (lo, hi), (rlo, rhi) = diag.equilibrium_of_the_printed_numbers(d.name)
+            assert f"Printed: {lo:.3f} to {hi:.3f} kip" in text and f"{rlo:.4f} to {rhi:.4f} kip" in text
+            if d.name == "c1a-second-order-lrfd":
+                assert rlo <= hi and "consistent, at the edge" in text
+            else:
+                assert rlo > hi and f"short by at least {rlo - hi:.4f} kip" in text
+            steps = 3 if d.name.startswith("c1a") else 2
+            values, n_est = diag.truncated_iteration(d.name, steps)
+            printed = diag.PRINTED_SECOND[d.name]["drift"]
+            assert f"{values[0]:.3f}" == printed and n_est >= 1          # the drift fits, the other targets do not
+            assert f"stopped after {steps} steps" in text and f"{values[0]:.5f} in" in text
+            assert f"still misses {n_est} of the 7 targets" in text
+            whole, cut = diag.drift_with_subdivided_columns(d)
+            assert whole == pytest.approx(rows[0].actual, rel=1e-9) and cut == pytest.approx(whole, rel=1e-6)
+    assert stated_total == 44
+    # C.1B first order ASD: one target, by a hair; two alternatives pass and were not adopted
+    d = DE / "c1b-first-order-asd"
+    rows = diag.evaluate(d)
+    text = load_problem(d).quarantine["diagnosis"]
+    assert [r.passed for r in rows] == [False] + [True] * 6
+    assert f"{rows[0].actual:.6f} in" in text and "1.02 times the tolerance" in text
+    assert 1.015 < rows[0].relative / rows[0].tolerance["rel"] < 1.025
+    alt_g, alt_loads = diag.evaluate(d, g=diag.G_NU03), diag.evaluate(d, unrounded=True)
+    assert diag.missed(alt_g) == 0 and diag.missed(alt_loads) == 0
+    assert f"{alt_g[0].actual:.6f} in" in text and f"{alt_loads[0].actual:.6f} in" in text
+    assert "neither was adopted" in text
+    lo, hi = diag.first_order_window()
+    assert f"between {lo:.4f} and {hi:.4f} times" in text and 0.99 < lo < hi < 1.0     # the model lies above it
+    assert f"{lo:.4f} and {hi:.4f} times" in (DE / "README.md").read_text()
+
+
+# ============================================================================== ownerAcceptedAssumptions
+def test_owner_accepted_assumptions_are_loaded_recorded_and_printed_with_the_outcome(tmp_path, made_up_db, capsys):
+    """problem.json "ownerAcceptedAssumptions": assumptions the source does not state.  The loader checks
+    the field, the record carries it, ``benchfea verify`` prints it with the outcome and the verification
+    report marks the basis in every table and quotes the text."""
+    d = named_problem(tmp_path)
+    assert load_problem(d).owner_accepted_assumptions == ()
+    r = verify_problem(d, tiers="AD")
+    assert r.owner_accepted_assumptions == [] and r.to_dict()["ownerAcceptedAssumptions"] == []
+    assert cli.main(["verify", str(d), "--tiers", "AD"]) == 0
+    assert "OWNER-ACCEPTED" not in capsys.readouterr().out
+    _edit(d, problem=lambda p: p.update(ownerAcceptedAssumptions=["Shear deformation is assumed; the source is "
+                                                                  "silent."]))
+    assert load_problem(d).owner_accepted_assumptions == ("Shear deformation is assumed; the source is silent.",)
+    r = verify_problem(d, tiers="AD")
+    assert r.outcome == "passed" and r.to_dict()["ownerAcceptedAssumptions"] == list(r.owner_accepted_assumptions)
+    assert cli.main(["verify", str(d), "--tiers", "AD"]) == 0
+    out = capsys.readouterr().out
+    assert "ON 1 OWNER-ACCEPTED ASSUMPTION(S) the source does not state" in out
+    assert "no independent confirmation of it): Shear deformation is assumed; the source is silent." in out
+    assert cli.main(["verify", str(tmp_path / "lib"), "--tiers", "AD"]) == 0
+    assert "ON 1 OWNER-ACCEPTED ASSUMPTION(S)" in capsys.readouterr().out
+    # the verification report: basis marked in the tables, the text quoted, the count in the evidence section
+    spec = importlib.util.spec_from_file_location("build_verification_report",
+                                                  ROOT / "tools" / "build_verification_report.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    rep = verify_library(tmp_path / "lib", tiers="AD")
+    assert tool.basis_text(rep.problems[0]) == "derived-here + owner-accepted assumption"
+    evidence = "\n".join(tool.evidence_section(rep))
+    assert "| made-up | derived-here + owner-accepted assumption | 1 | 1 |" in evidence
+    assert "1 problem(s) hold an owner-accepted modelling assumption that their source does not state" in evidence
+    library = "\n".join(tool.library_section(rep))
+    assert "| A | derived-here + owner-accepted assumption |" in library
+    assert ("owner-accepted modelling assumption (not stated by the source; this problem is no independent "
+            "confirmation of it)**: Shear deformation is assumed; the source is silent.") in library
+
+
+@pytest.mark.parametrize("value", [[], "text", [""], ["ok", 3], {"a": "b"}])
+def test_owner_accepted_assumptions_must_be_a_non_empty_list_of_sentences(tmp_path, value):
+    d = _edit(named_problem(tmp_path), problem=lambda p: p.update(ownerAcceptedAssumptions=value))
+    with pytest.raises(ProblemError) as e:
+        load_problem(d)
+    assert "'ownerAcceptedAssumptions' must be absent or a non-empty list of sentences" in str(e.value)
+
+
+def test_only_the_design_example_frames_carry_an_owner_accepted_assumption():
+    carrying = sorted(d.parent.name + "/" + d.name for d in find_problems()
+                      if load_problem(d).owner_accepted_assumptions)
+    assert carrying == sorted("aisc-de/" + d.name for d in _named(DE)) and len(carrying) == 10

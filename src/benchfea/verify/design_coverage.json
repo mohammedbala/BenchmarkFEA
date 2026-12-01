@@ -13,11 +13,13 @@
  ],
  "rule": "an item is covered when it has at least one (a) test and at least one (b) entry of level 'strength' (a printed nominal / available strength, measured value or limit of a check that cites the item) or 'function' (the engine's function for that equation reproduces the printed value); (b) entries of level 'detail' only (an intermediate value) = partial",
  "shapesDatabase": "a (b) entry with needsShapesDatabase = true comes from a test that builds the member from its standard shape name: it can be re-run only with the AISC Shapes Database v16.0, which each user supplies and which is not part of the repository (data/user/README.md); bNeedsShapesDatabase = true on an item: every strength-level (b) entry of the item is of that kind. No value of the database is stored here.",
- "comparedValuesNotAttributedToACheck": 159,
- "comparedValuesNotAttributedToACheckInTestsWithoutTheShapesDatabase": 105,
+ "comparedValuesNotAttributedToACheck": 160,
+ "comparedValuesNotAttributedToACheckInTestsWithoutTheShapesDatabase": 106,
  "items": {
   "Eq. B3-1": {
    "a": [
+    "tests/test_design_combined.py::test_hand_h3_1_rectangular_hss_torsional_strength_three_branches",
+    "tests/test_design_combined.py::test_hand_h3_1_round_hss_torsional_strength_three_branches",
     "tests/test_design_compression.py::test_hand_e3_elastic_flexural_buckling_minor_axis_and_k_factor",
     "tests/test_design_compression.py::test_hand_e3_inelastic_flexural_buckling_major_axis",
     "tests/test_design_compression.py::test_hand_e4_torsional_buckling_inelastic_and_elastic",
@@ -55,6 +57,84 @@
        "example": "H.3",
        "pages": "H-8 to H-11 (PDF 270-273)",
        "title": "W14x82, tension and biaxial flexure: D2-1, F2-2, F6-1, H1-1b"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5a_rectangular_hss_torsional_strength[derived-LRFD-phiTn]",
+     "level": "strength",
+     "printed": "H.5A Tn",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4, torsional strength: H3-1, H3-3"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5a_rectangular_hss_torsional_strength[listed-LRFD-phiTn]",
+     "level": "strength",
+     "printed": "H.5A Tn",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4, torsional strength: H3-1, H3-3"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5b_round_hss_torsional_strength[derived-LRFD-phiTn]",
+     "level": "strength",
+     "printed": "H.5B Tn",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long, torsional strength: H3-1, H3-2a, H3-2b"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5b_round_hss_torsional_strength[listed-LRFD-phiTn]",
+     "level": "strength",
+     "printed": "H.5B Tn",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long, torsional strength: H3-1, H3-2a, H3-2b"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_at_the_support[LRFD]",
+     "level": "strength",
+     "printed": "H.5C Tc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_where_tr_is_20_percent_of_tc[LRFD]",
+     "level": "strength",
+     "printed": "H.5C Mc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
       }
      ],
      "needsShapesDatabase": false
@@ -713,6 +793,32 @@
      "needsShapesDatabase": true
     },
     {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn-Tu_kipin]",
+     "level": "strength",
+     "printed": "H.5A Tn",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn]",
+     "level": "strength",
+     "printed": "H.5B Tn",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
      "test": "tests/test_design_endtoend.py::test_h5c_hss6x4_shear_and_flexural_strengths",
      "level": "strength",
      "printed": "Vn",
@@ -1107,6 +1213,8 @@
   },
   "Eq. B3-2": {
    "a": [
+    "tests/test_design_combined.py::test_hand_h3_1_rectangular_hss_torsional_strength_three_branches",
+    "tests/test_design_combined.py::test_hand_h3_1_round_hss_torsional_strength_three_branches",
     "tests/test_design_compression.py::test_hand_e3_inelastic_flexural_buckling_major_axis",
     "tests/test_design_flexure.py::test_hand_f2_yielding",
     "tests/test_design_shear.py::test_hand_g21a_rolled_web_phi_1_00_omega_1_50",
@@ -1129,6 +1237,84 @@
        "example": "H.3",
        "pages": "H-8 to H-11 (PDF 270-273)",
        "title": "W14x82, tension and biaxial flexure: D2-1, F2-2, F6-1, H1-1b"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5a_rectangular_hss_torsional_strength[derived-ASD-Tn_over_Omega]",
+     "level": "strength",
+     "printed": "H.5A Tn",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4, torsional strength: H3-1, H3-3"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5a_rectangular_hss_torsional_strength[listed-ASD-Tn_over_Omega]",
+     "level": "strength",
+     "printed": "H.5A Tn",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4, torsional strength: H3-1, H3-3"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5b_round_hss_torsional_strength[derived-ASD-Tn_over_Omega]",
+     "level": "strength",
+     "printed": "H.5B Tn",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long, torsional strength: H3-1, H3-2a, H3-2b"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5b_round_hss_torsional_strength[listed-ASD-Tn_over_Omega]",
+     "level": "strength",
+     "printed": "H.5B Tn",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long, torsional strength: H3-1, H3-2a, H3-2b"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_at_the_support[ASD]",
+     "level": "strength",
+     "printed": "H.5C Tc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_where_tr_is_20_percent_of_tc[ASD]",
+     "level": "strength",
+     "printed": "H.5C Mc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
       }
      ],
      "needsShapesDatabase": false
@@ -1787,6 +1973,32 @@
      "needsShapesDatabase": true
     },
     {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega-Ta_kipin]",
+     "level": "strength",
+     "printed": "H.5A Tn",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega]",
+     "level": "strength",
+     "printed": "H.5B Tn",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
      "test": "tests/test_design_endtoend.py::test_h5c_hss6x4_shear_and_flexural_strengths",
      "level": "strength",
      "printed": "Vn",
@@ -2172,6 +2384,76 @@
        "example": "D.5",
        "pages": "D-14 to D-16 (PDF 50-52)",
        "title": "Round HSS tension member (HSS6.000x0.500)"
+      }
+     ],
+     "needsShapesDatabase": false
+    }
+   ],
+   "bNeedsShapesDatabase": false
+  },
+  "Eq. C-H3-1": {
+   "a": [
+    "tests/test_design_combined.py::test_hand_h3_1_round_hss_torsional_strength_three_branches"
+   ],
+   "aDetail": [],
+   "b": [
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5b_round_hss_torsional_strength[derived-ASD-Tn_over_Omega]",
+     "level": "strength",
+     "printed": "H.5B Tn",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long, torsional strength: H3-1, H3-2a, H3-2b"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5b_round_hss_torsional_strength[derived-LRFD-phiTn]",
+     "level": "strength",
+     "printed": "H.5B Tn",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long, torsional strength: H3-1, H3-2a, H3-2b"
+      }
+     ],
+     "needsShapesDatabase": false
+    }
+   ],
+   "bNeedsShapesDatabase": false
+  },
+  "Eq. C-H3-3": {
+   "a": [
+    "tests/test_design_combined.py::test_hand_h3_1_rectangular_hss_torsional_strength_three_branches"
+   ],
+   "aDetail": [],
+   "b": [
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5a_rectangular_hss_torsional_strength[derived-ASD-Tn_over_Omega]",
+     "level": "strength",
+     "printed": "H.5A Tn",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4, torsional strength: H3-1, H3-3"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5a_rectangular_hss_torsional_strength[derived-LRFD-phiTn]",
+     "level": "strength",
+     "printed": "H.5A Tn",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4, torsional strength: H3-1, H3-3"
       }
      ],
      "needsShapesDatabase": false
@@ -3063,6 +3345,58 @@
      "needsShapesDatabase": true
     },
     {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega-Ta_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn-Tu_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega]",
+     "level": "detail",
+     "printed": "H.5B D/t",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn]",
+     "level": "detail",
+     "printed": "H.5B D/t",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
      "test": "tests/test_design_endtoend.py::test_h5c_hss6x4_shear_and_flexural_strengths",
      "level": "detail",
      "printed": "h/t",
@@ -3877,6 +4211,58 @@
        "example": "H.4",
        "pages": "H-12 to H-15 (PDF 274-277)",
        "title": "W10x33, compression and biaxial flexure with B1: F2-2, F6-1, H1-1b"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega-Ta_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn-Tu_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega]",
+     "level": "detail",
+     "printed": "H.5B D/t",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn]",
+     "level": "detail",
+     "printed": "H.5B D/t",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
       }
      ],
      "needsShapesDatabase": true
@@ -7041,6 +7427,32 @@
    "aDetail": [],
    "b": [
     {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_where_tr_is_20_percent_of_tc[ASD]",
+     "level": "strength",
+     "printed": "H.5C Mc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_where_tr_is_20_percent_of_tc[LRFD]",
+     "level": "strength",
+     "printed": "H.5C Mc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
      "test": "tests/test_design_endtoend.py::test_e10_hss12x8_slender_walls[18]",
      "level": "detail",
      "printed": "h/t",
@@ -7150,6 +7562,32 @@
        "example": "G.4",
        "pages": "G-9 to G-10 (PDF 245-246)",
        "title": "Rectangular HSS in shear (6-in. walls vertical)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega-Ta_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn-Tu_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
       }
      ],
      "needsShapesDatabase": true
@@ -7708,6 +8146,32 @@
        "example": "G.5",
        "pages": "G-11 to G-12 (PDF 247-248)",
        "title": "Round HSS in shear"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega]",
+     "level": "detail",
+     "printed": "H.5B D/t",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn]",
+     "level": "strength",
+     "printed": "H.5B Tn",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
       }
      ],
      "needsShapesDatabase": true
@@ -8290,6 +8754,32 @@
    "aDetail": [],
    "b": [
     {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_at_the_support[ASD]",
+     "level": "strength",
+     "printed": "H.5C Vc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_at_the_support[LRFD]",
+     "level": "strength",
+     "printed": "H.5C Vc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
      "test": "tests/test_design_endtoend.py::test_e10_hss12x8_slender_walls[18]",
      "level": "detail",
      "printed": "b/t",
@@ -8417,6 +8907,32 @@
      "needsShapesDatabase": true
     },
     {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega-Ta_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn-Tu_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
      "test": "tests/test_design_endtoend.py::test_h5c_hss6x4_shear_and_flexural_strengths",
      "level": "strength",
      "printed": "Vn",
@@ -8517,6 +9033,32 @@
    "aDetail": [],
    "b": [
     {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_at_the_support[ASD]",
+     "level": "strength",
+     "printed": "H.5C Vc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_at_the_support[LRFD]",
+     "level": "strength",
+     "printed": "H.5C Vc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
      "test": "tests/test_design_endtoend.py::test_e10_hss12x8_slender_walls[18]",
      "level": "detail",
      "printed": "h/t",
@@ -8613,6 +9155,32 @@
        "example": "G.4",
        "pages": "G-9 to G-10 (PDF 245-246)",
        "title": "Rectangular HSS in shear (6-in. walls vertical)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega-Ta_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn-Tu_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
       }
      ],
      "needsShapesDatabase": true
@@ -8723,6 +9291,32 @@
      "needsShapesDatabase": true
     },
     {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega]",
+     "level": "detail",
+     "printed": "H.5B D/t",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn]",
+     "level": "detail",
+     "printed": "H.5B D/t",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
      "test": "tests/test_design_shear.py::test_de_g5_round_hss_shear_with_documented_asd_value",
      "level": "strength",
      "printed": "G.5 Vn",
@@ -8789,6 +9383,32 @@
      "needsShapesDatabase": true
     },
     {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega]",
+     "level": "detail",
+     "printed": "H.5B D/t",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn]",
+     "level": "detail",
+     "printed": "H.5B D/t",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
      "test": "tests/test_design_shear.py::test_de_g5_round_hss_shear_with_documented_asd_value",
      "level": "strength",
      "printed": "G.5 Vn",
@@ -8850,6 +9470,32 @@
        "example": "G.5",
        "pages": "G-11 to G-12 (PDF 247-248)",
        "title": "Round HSS in shear"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega]",
+     "level": "detail",
+     "printed": "H.5B D/t",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn]",
+     "level": "detail",
+     "printed": "H.5B D/t",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
       }
      ],
      "needsShapesDatabase": true
@@ -9011,7 +9657,8 @@
   },
   "Eq. H1-1b": {
    "a": [
-    "tests/test_design_combined.py::test_hand_h1_1_flexure_and_compression"
+    "tests/test_design_combined.py::test_hand_h1_1_flexure_and_compression",
+    "tests/test_design_combined.py::test_hand_h3_2_torsion_neglected_up_to_20_percent_of_tc"
    ],
    "aDetail": [
     "tests/test_design_combined.py::test_hand_h1_2_flexure_and_tension"
@@ -9094,6 +9741,419 @@
       }
      ],
      "needsShapesDatabase": true
+    }
+   ],
+   "bNeedsShapesDatabase": false
+  },
+  "Eq. H3-1": {
+   "a": [
+    "tests/test_design_combined.py::test_hand_h3_1_rectangular_hss_torsional_strength_three_branches",
+    "tests/test_design_combined.py::test_hand_h3_1_round_hss_torsional_strength_three_branches"
+   ],
+   "aDetail": [],
+   "b": [
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5a_rectangular_hss_torsional_strength[derived-ASD-Tn_over_Omega]",
+     "level": "strength",
+     "printed": "H.5A Tn",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4, torsional strength: H3-1, H3-3"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5a_rectangular_hss_torsional_strength[derived-LRFD-phiTn]",
+     "level": "strength",
+     "printed": "H.5A Tn",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4, torsional strength: H3-1, H3-3"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5a_rectangular_hss_torsional_strength[listed-ASD-Tn_over_Omega]",
+     "level": "strength",
+     "printed": "H.5A Tn",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4, torsional strength: H3-1, H3-3"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5a_rectangular_hss_torsional_strength[listed-LRFD-phiTn]",
+     "level": "strength",
+     "printed": "H.5A Tn",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4, torsional strength: H3-1, H3-3"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5b_round_hss_torsional_strength[derived-ASD-Tn_over_Omega]",
+     "level": "strength",
+     "printed": "H.5B Tn",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long, torsional strength: H3-1, H3-2a, H3-2b"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5b_round_hss_torsional_strength[derived-LRFD-phiTn]",
+     "level": "strength",
+     "printed": "H.5B Tn",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long, torsional strength: H3-1, H3-2a, H3-2b"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5b_round_hss_torsional_strength[listed-ASD-Tn_over_Omega]",
+     "level": "strength",
+     "printed": "H.5B Tn",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long, torsional strength: H3-1, H3-2a, H3-2b"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5b_round_hss_torsional_strength[listed-LRFD-phiTn]",
+     "level": "strength",
+     "printed": "H.5B Tn",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long, torsional strength: H3-1, H3-2a, H3-2b"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_at_the_support[ASD]",
+     "level": "strength",
+     "printed": "H.5C Tc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_at_the_support[LRFD]",
+     "level": "strength",
+     "printed": "H.5C Tc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega-Ta_kipin]",
+     "level": "strength",
+     "printed": "H.5A Tn",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn-Tu_kipin]",
+     "level": "strength",
+     "printed": "H.5A Tn",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega]",
+     "level": "strength",
+     "printed": "H.5B Tn",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn]",
+     "level": "strength",
+     "printed": "H.5B Tn",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    }
+   ],
+   "bNeedsShapesDatabase": false
+  },
+  "Eq. H3-2a": {
+   "a": [
+    "tests/test_design_combined.py::test_hand_h3_1_round_hss_torsional_strength_three_branches"
+   ],
+   "aDetail": [],
+   "b": [],
+   "bNeedsShapesDatabase": false
+  },
+  "Eq. H3-2b": {
+   "a": [
+    "tests/test_design_combined.py::test_hand_h3_1_round_hss_torsional_strength_three_branches"
+   ],
+   "aDetail": [],
+   "b": [],
+   "bNeedsShapesDatabase": false
+  },
+  "Eq. H3-3": {
+   "a": [
+    "tests/test_design_combined.py::test_hand_h3_1_rectangular_hss_torsional_strength_three_branches"
+   ],
+   "aDetail": [],
+   "b": [
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5a_rectangular_hss_torsional_strength[derived-ASD-Tn_over_Omega]",
+     "level": "strength",
+     "printed": "H.5A Tn",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4, torsional strength: H3-1, H3-3"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5a_rectangular_hss_torsional_strength[derived-LRFD-phiTn]",
+     "level": "strength",
+     "printed": "H.5A Tn",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4, torsional strength: H3-1, H3-3"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5a_rectangular_hss_torsional_strength[listed-ASD-Tn_over_Omega]",
+     "level": "strength",
+     "printed": "H.5A Tn",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4, torsional strength: H3-1, H3-3"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5a_rectangular_hss_torsional_strength[listed-LRFD-phiTn]",
+     "level": "strength",
+     "printed": "H.5A Tn",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4, torsional strength: H3-1, H3-3"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_at_the_support[ASD]",
+     "level": "strength",
+     "printed": "H.5C Tc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_at_the_support[LRFD]",
+     "level": "strength",
+     "printed": "H.5C Tc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega-Ta_kipin]",
+     "level": "strength",
+     "printed": "H.5A Tn",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn-Tu_kipin]",
+     "level": "strength",
+     "printed": "H.5A Tn",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    }
+   ],
+   "bNeedsShapesDatabase": false
+  },
+  "Eq. H3-4": {
+   "a": [
+    "tests/test_design_combined.py::test_hand_h3_1_rectangular_hss_torsional_strength_three_branches"
+   ],
+   "aDetail": [],
+   "b": [],
+   "bNeedsShapesDatabase": false
+  },
+  "Eq. H3-5": {
+   "a": [
+    "tests/test_design_combined.py::test_hand_h3_1_rectangular_hss_torsional_strength_three_branches"
+   ],
+   "aDetail": [],
+   "b": [],
+   "bNeedsShapesDatabase": false
+  },
+  "Eq. H3-6": {
+   "a": [
+    "tests/test_design_combined.py::test_hand_h3_6_interaction_rectangular_hss",
+    "tests/test_design_combined.py::test_hand_h3_6_interaction_round_hss_resultants",
+    "tests/test_design_combined.py::test_hand_h3_6_is_evaluated_point_by_point_where_tr_exceeds_the_threshold"
+   ],
+   "aDetail": [],
+   "b": [
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_distance_to_the_point_where_tr_is_20_percent_of_tc[LRFD]",
+     "level": "detail",
+     "printed": "H.5C Mr at x",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_at_the_support[ASD]",
+     "level": "strength",
+     "printed": "H.5C Eq. H3-6 at the support",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_at_the_support[LRFD]",
+     "level": "strength",
+     "printed": "H.5C Eq. H3-6 at the support",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_where_tr_is_20_percent_of_tc[ASD]",
+     "level": "strength",
+     "printed": "H.5C Eq. H3-6 at x",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_where_tr_is_20_percent_of_tc[LRFD]",
+     "level": "strength",
+     "printed": "H.5C Eq. H3-6 at x",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
     }
    ],
    "bNeedsShapesDatabase": false
@@ -9810,6 +10870,58 @@
      "needsShapesDatabase": true
     },
     {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega-Ta_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn-Tu_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega]",
+     "level": "detail",
+     "printed": "H.5B D/t",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn]",
+     "level": "detail",
+     "printed": "H.5B D/t",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
      "test": "tests/test_design_endtoend.py::test_h5c_hss6x4_shear_and_flexural_strengths",
      "level": "detail",
      "printed": "h/t",
@@ -9991,6 +11103,32 @@
        "example": "H.3",
        "pages": "H-8 to H-11 (PDF 270-273)",
        "title": "W14x82, tension and biaxial flexure: D2-1, F2-2, F6-1, H1-1b"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_where_tr_is_20_percent_of_tc[ASD]",
+     "level": "strength",
+     "printed": "H.5C Mc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_where_tr_is_20_percent_of_tc[LRFD]",
+     "level": "strength",
+     "printed": "H.5C Mc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
       }
      ],
      "needsShapesDatabase": false
@@ -10444,6 +11582,58 @@
      "needsShapesDatabase": true
     },
     {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega-Ta_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn-Tu_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega]",
+     "level": "detail",
+     "printed": "H.5B D/t",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn]",
+     "level": "strength",
+     "printed": "H.5B Tn",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
      "test": "tests/test_design_endtoend.py::test_h5c_hss6x4_shear_and_flexural_strengths",
      "level": "strength",
      "printed": "Mp",
@@ -10674,6 +11864,32 @@
    "aDetail": [],
    "b": [
     {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_at_the_support[ASD]",
+     "level": "strength",
+     "printed": "H.5C Vc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_at_the_support[LRFD]",
+     "level": "strength",
+     "printed": "H.5C Vc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
      "test": "tests/test_design_endtoend.py::test_e10_hss12x8_slender_walls[18]",
      "level": "detail",
      "printed": "h/t",
@@ -10845,6 +12061,58 @@
      "needsShapesDatabase": true
     },
     {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega-Ta_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn-Tu_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega]",
+     "level": "detail",
+     "printed": "H.5B D/t",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn]",
+     "level": "detail",
+     "printed": "H.5B D/t",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
      "test": "tests/test_design_endtoend.py::test_h5c_hss6x4_shear_and_flexural_strengths",
      "level": "strength",
      "printed": "Vn",
@@ -11009,6 +12277,41 @@
        "example": "G.6",
        "pages": "G-13 to G-14 (PDF 249-250)",
        "title": "Doubly symmetric shape in minor-axis shear (W21x48)"
+      }
+     ],
+     "needsShapesDatabase": false
+    }
+   ],
+   "bNeedsShapesDatabase": false
+  },
+  "Sec. H3.2": {
+   "a": [
+    "tests/test_design_combined.py::test_hand_h3_2_torsion_neglected_up_to_20_percent_of_tc"
+   ],
+   "aDetail": [],
+   "b": [
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_remainder_of_the_beam_torsion_neglected[ASD]",
+     "level": "strength",
+     "printed": "H.5C 0.2 Tc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_remainder_of_the_beam_torsion_neglected[LRFD]",
+     "level": "strength",
+     "printed": "H.5C 0.2 Tc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
       }
      ],
      "needsShapesDatabase": false
@@ -11643,6 +12946,58 @@
        "example": "H.4",
        "pages": "H-12 to H-15 (PDF 274-277)",
        "title": "W10x33, compression and biaxial flexure with B1: F2-2, F6-1, H1-1b"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega-Ta_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn-Tu_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega]",
+     "level": "detail",
+     "printed": "H.5B D/t",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn]",
+     "level": "detail",
+     "printed": "H.5B D/t",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
       }
      ],
      "needsShapesDatabase": true
@@ -12794,6 +14149,32 @@
      "needsShapesDatabase": true
     },
     {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega-Ta_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn-Tu_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
      "test": "tests/test_design_endtoend.py::test_h5c_hss6x4_shear_and_flexural_strengths",
      "level": "detail",
      "printed": "h/t",
@@ -12894,6 +14275,32 @@
       }
      ],
      "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega]",
+     "level": "detail",
+     "printed": "H.5B D/t",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn]",
+     "level": "detail",
+     "printed": "H.5B D/t",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
     }
    ],
    "bNeedsShapesDatabase": false
@@ -12935,6 +14342,32 @@
        "example": "H.3",
        "pages": "H-8 to H-11 (PDF 270-273)",
        "title": "W14x82, tension and biaxial flexure: D2-1, F2-2, F6-1, H1-1b"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_where_tr_is_20_percent_of_tc[ASD]",
+     "level": "strength",
+     "printed": "H.5C Mc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_where_tr_is_20_percent_of_tc[LRFD]",
+     "level": "strength",
+     "printed": "H.5C Mc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
       }
      ],
      "needsShapesDatabase": false
@@ -13383,6 +14816,58 @@
        "example": "H.4",
        "pages": "H-12 to H-15 (PDF 274-277)",
        "title": "W10x33, compression and biaxial flexure with B1: F2-2, F6-1, H1-1b"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega-Ta_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn-Tu_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega]",
+     "level": "detail",
+     "printed": "H.5B D/t",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn]",
+     "level": "strength",
+     "printed": "H.5B Tn",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
       }
      ],
      "needsShapesDatabase": true
@@ -14625,6 +16110,32 @@
    "aDetail": [],
    "b": [
     {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_where_tr_is_20_percent_of_tc[ASD]",
+     "level": "strength",
+     "printed": "H.5C Mc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_where_tr_is_20_percent_of_tc[LRFD]",
+     "level": "strength",
+     "printed": "H.5C Mc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
      "test": "tests/test_design_endtoend.py::test_e10_hss12x8_slender_walls[18]",
      "level": "detail",
      "printed": "h/t",
@@ -14734,6 +16245,32 @@
        "example": "G.4",
        "pages": "G-9 to G-10 (PDF 245-246)",
        "title": "Rectangular HSS in shear (6-in. walls vertical)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega-Ta_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn-Tu_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
       }
      ],
      "needsShapesDatabase": true
@@ -14815,6 +16352,32 @@
    "aDetail": [],
    "b": [
     {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_where_tr_is_20_percent_of_tc[ASD]",
+     "level": "strength",
+     "printed": "H.5C Mc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
+     "test": "tests/test_design_combined.py::test_design_example_h5c_interaction_where_tr_is_20_percent_of_tc[LRFD]",
+     "level": "strength",
+     "printed": "H.5C Mc",
+     "examples": [
+      {
+       "example": "H.5C",
+       "pages": "H-20 to H-24 (PDF 282-286)",
+       "title": "Rectangular HSS6x4x1/4, 8 ft, uniform load 6 in. off the centreline: combined torsion, shear and flexure, H3-6"
+      }
+     ],
+     "needsShapesDatabase": false
+    },
+    {
      "test": "tests/test_design_endtoend.py::test_e10_hss12x8_slender_walls[18]",
      "level": "detail",
      "printed": "h/t",
@@ -14924,6 +16487,32 @@
        "example": "G.4",
        "pages": "G-9 to G-10 (PDF 245-246)",
        "title": "Rectangular HSS in shear (6-in. walls vertical)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega-Ta_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5a_hss6x4_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn-Tu_kipin]",
+     "level": "detail",
+     "printed": "H.5A h/t",
+     "examples": [
+      {
+       "example": "H.5A",
+       "pages": "H-16, H-17 (PDF 278-279)",
+       "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)"
       }
      ],
      "needsShapesDatabase": true
@@ -15042,6 +16631,32 @@
        "example": "G.5",
        "pages": "G-11 to G-12 (PDF 247-248)",
        "title": "Round HSS in shear"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[ASD-Tn_over_Omega]",
+     "level": "detail",
+     "printed": "H.5B D/t",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
+      }
+     ],
+     "needsShapesDatabase": true
+    },
+    {
+     "test": "tests/test_design_endtoend.py::test_h5b_hss5_000x0_250_torsional_strength_with_the_listed_torsional_constant[LRFD-phiTn]",
+     "level": "strength",
+     "printed": "H.5B Tn",
+     "examples": [
+      {
+       "example": "H.5B",
+       "pages": "H-18, H-19 (PDF 280-281)",
+       "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)"
       }
      ],
      "needsShapesDatabase": true

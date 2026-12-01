@@ -36,8 +36,8 @@ rec.to_dict()         # JSON data; to_dict(volatile=False) has no timings and is
 ```
 
 Command line: `benchfea verify FILE [--design] [--tiers ACDE] [--budget S] [--json] [-o record.json]`,
-`benchfea verify PROBLEM_DIR`, `benchfea verify --all`. Exit code 0 verified / every active problem
-passed; 5 quarantined or an active problem fails; 1 refused; 2 usage.
+`benchfea verify PROBLEM_DIR`, `benchfea verify --all`, `benchfea verify --private [DIR]` (section 3.1). Exit
+code 0 verified / every active problem passed; 5 quarantined or an active problem fails; 1 refused; 2 usage.
 
 `quarantine.category` says what kind of reason it is (the most serious one found):
 
@@ -103,6 +103,17 @@ the report):
   "reproduced by construction, not evidence" in its `precisionNote` and counted separately. (No problem of
   the library is in this case at present: the AISC Commentary problems, which were, now name their shape
   and take its properties from the shapes database; section 3.)
+* **A model may hold an assumption that the source does not state**, if the project owner accepted it. Such
+  a problem lists the assumption in `ownerAcceptedAssumptions` of its problem file; `benchfea verify`
+  prints it with the outcome, and the report writes the basis as `published + owner-accepted assumption`
+  and quotes the text. A problem of this kind that passes reproduces the source's printed numbers **on**
+  that assumption; it is **not an independent confirmation of what was assumed**. At present this is the
+  frame of AISC Design Examples C.1A to C.1C (10 problems, `verification/problems/aisc-de/`): its source
+  does not say whether the software behind its figures included shear deformation. The owner accepted
+  shear deformation there (shear area d·t_w, G = 11,200 ksi) because it reproduces the first-order
+  results. Those problems therefore do not confirm the engine's shear deformation or its shear-area
+  definition. Nothing else about them is relaxed: the tolerance is the printed precision, and the five
+  of the ten that still miss a target are quarantined.
 
 ### Tier C — two independent solvers
 
@@ -341,23 +352,43 @@ with covered equations for the section as the model defines it. It does not say 
 that of a rolled shape of the same outer dimensions; for limit states that depend on J the difference can
 exceed 1 %.
 
-**The engine's torsion screening rule.** A member with a torsional moment gets either `notChecked` (H3 is
-not implemented) or, below the engine's own threshold, an advisory record whose clause is
-`H3 (not implemented); engine screening rule`. Its items are `Sec. H3` and `engine rule: screening rule`;
-neither is in the registry and neither is credited: the rule is the engine's, not the Specification's, so
-there is nothing in AISC 360-22 to work by hand and nothing in the Design Examples to reproduce. What it
-would take: implement H3 (H3.1 and H3.2 for HSS, H3.3 for other shapes), a hand
-calculation of each equation, and reproductions of Examples H.5A, H.5B, H.5C (HSS) and H.6 (W-shape); or a
-decision of the project owner that an advisory record with a negligible value does not block (question
-Q67 in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)). Until then a model whose used checks include the
-screening record has no verified design reference.
+**Torsion (Section H3).** For round and rectangular HSS, H3.1 and H3.2 are implemented and are in the
+registry: the torsional strength (Eq. H3-1 with Eq. H3-3, or with the limit 0.6F_y of a round HSS), the
+rule that torsion is neglected up to 20 % of the available torsional strength (`Sec. H3.2`), the
+interaction of Eq. H3-6 and the two formulas for the torsional constant (`Eq. C-H3-1`, `Eq. C-H3-3`) are
+covered by hand calculations and by Examples H.5A, H.5B and H.5C; none of these needs the shapes database.
+The buckling branches (Eq. H3-2a, H3-2b, H3-4, H3-5) have a hand calculation only: no Design Example has an
+HSS whose torsional strength is governed by buckling, so a model that uses one of them has no verified
+design reference.
 
-**Coverage now.** 65 of the 80 clause items of the registry are fully covered. Not covered: torsional
+**Torsion in a member that is not an HSS is outside the implemented scope, and such a model has no
+verified design reference.** Section H3.3 needs the warping stresses of the cross-section and a buckling
+stress "determined by analysis"; the analysis has neither ([LIMITS.md](../LIMITS.md) 3.4). An I-shape or a
+built-up box with a torsional moment therefore gets either `notChecked` or, below the engine's own
+threshold, an advisory record whose clause is `H3.3 (not implemented); engine screening rule`. Its items
+are `Sec. H3.3` and `engine rule: screening rule`; neither is in the registry and neither can be: the rule
+is the engine's, not the Specification's, so there is nothing in AISC 360-22 to work by hand and nothing in
+the Design Examples to reproduce (Example H.6, the W-shape, takes its stresses from charts of AISC Design
+Guide 9, which was not opened, and from a warping analysis the engine does not have). **Decision under the
+tier F rule, which is unchanged:** a used check that is `notChecked`, or that cites an item without
+coverage, fails the tier; the screening record is such a check whenever the torsional moment is more than a
+round-off number. So the design results of every model in which a non-HSS member carries torsion are
+quarantined (`not-covered`), however small the torsion is — "verified" is never granted on the strength of
+a check that was not made. In the generated families this is every model of `multistorey_3d`, `pipe_rack`
+and `diaphragm_frame` and the `stair_frame` models of levels 3 and 4 (their I-shaped beams and columns
+carry compatibility torsion). In the 50 generated models examined (seeds 0 and 1 of every family and
+level) no pipe and no box carries a torsional moment — they are pin-ended braces, struts and posts — so the
+implemented part of H3 changes nothing for these models. What would change it is the owner's to decide
+(questions Q34 and Q126 in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md); the readings taken in H3.1 and H3.2 are
+Q136 to Q142).
+
+**Coverage now.** 71 of the 90 clause items of the registry are fully covered. Not covered: torsional
 buckling strength (Eq. E4-1, E4-2: the Design Examples print only the elastic stress), slender round
 walls in compression (Eq. E7-7), slender flanges of I-shapes in flexure (Eq. F3-2, F6-3, F6-4), box
 sections (Eq. F7-5, Table B4.1a Case 8, Table B4.1b Case 21), noncompact HSS webs in flexure (Eq. F7-6),
-round HSS local buckling in flexure (Eq. F8-2 to F8-4) and shear buckling with C_v2 < 1 (Eq. G2-10,
-G2-11): no Design Example in Chapters D to H prints a strength for them. The deflection limits
+round HSS local buckling in flexure (Eq. F8-2 to F8-4), shear buckling with C_v2 < 1 (Eq. G2-10,
+G2-11) and torsional buckling of HSS walls (Eq. H3-2a, H3-2b, H3-4, H3-5): no Design Example in Chapters D
+to H prints a strength for them. The deflection limits
 (Sec. L1/L2) are covered.
 
 #### 2.1 The Design Examples of Chapters D to H: used and not used
@@ -400,8 +431,9 @@ tests, which feed the section properties the example prints and need no database
 | H.2 | W14×99 | not usable | Section H2 (stress interaction) is not implemented |
 | H.3 | W14×82 | used | C_b including the optional H1.2 increase is an input |
 | H.4 | W10×33 | used | the engine's second-order analysis against the printed B_1 M |
-| H.5A, H.5B, H.6 | torsion | not usable | Section H3 is not implemented |
-| H.5C | HSS6×4×1/4 | used in part | shear and flexural strengths only; the torsion interaction is not reproduced |
+| H.5A, H.5B | HSS6×4×1/4, HSS5.000×0.250 | used | torsional strength with the listed h/t, D/t and torsional constant C; the member carries an end torque (the examples have no load) |
+| H.5C | HSS6×4×1/4 | used in part | shear and flexural strengths end to end. The input format has no distributed torsional member load, so the interaction of Eq. H3-6 is reproduced in `tests/test_design_combined.py` from the force diagrams of the example (printed section values), not end to end |
+| H.6 | W10×49 | not usable | Section H3.3 is not implemented; the example takes its torsional stresses from charts of AISC Design Guide 9 (not opened) |
 | Part III (III-13/14, III-96/97) | W16×26, W24×55 | used | shear by Section G2.1(b); outside Chapters D to H, added because no example there prints such a strength |
 
 ## 3. Problem library
@@ -420,7 +452,9 @@ verification/problems/<source-slug>/<problem-id>/
                                  "precisionNote": text, "sign": text}],
                     "status": "active" | "quarantined", "quarantine": {"diagnosis": text},
                     "limitsNote": text,
-                    "requires": ["shapes-database"]   only with model.template.json}
+                    "requires": ["shapes-database"]   only with model.template.json,
+                    "ownerAcceptedAssumptions": [text, ...]   only if the model holds an assumption the
+                                                              source does not state (section 2, tier B)}
 ```
 
 **Problems that name a standard shape.** Some published problems name an AISC shape and print no section
@@ -471,6 +505,53 @@ or tier-B evidence; tiers C, D, E run on the model) and returns a `ProblemRecord
 `verify_library()` runs every problem; `tools/build_verification_report.py` writes the report from it.
 The problems under `verification/problems/derived/` are tier A; regenerate them with
 `python3 verification/derive/derive_problems.py` (`--check` verifies that the stored targets reproduce).
+
+### 3.1 Private validation sets
+
+Some material can be used for checking but may not be redistributed: a vendor's verification manual whose
+copyright page forbids reproduction, a worked example that belongs to a client. Problems built from such
+material are a **private validation set**. They are not part of this repository, and their content is not
+distributed with it.
+
+* **Where.** `verification/private/<set>/<problem-id>/`, next to `verification/problems/`. The directory
+  `verification/private/` is ignored by Git as a whole. Further directories can be named in the environment
+  variable `BENCHFEA_PRIVATE_PROBLEMS` (several, separated by the path separator of the system).
+* **Same rules.** A private problem has the format of section 3 and goes through the same loader, the same
+  tolerance policy (section 5: half a unit of the last printed digit unless the source states a tolerance),
+  the same tiers and the same quarantine mechanism. A value of the source's own program is never a target.
+* **Only when asked for.** `benchfea verify --private` runs the private sets found in those places;
+  `benchfea verify --private DIR` runs the one in `DIR`; with `--all` the published library is run first and
+  the private sets after it, each under its own heading and with its own count line (`--json`: the keys
+  `library` and `private`). One private problem is run by naming its directory, like any problem.
+  `benchfea verify --all` alone never reads a private set, whether one exists or not, so that what it
+  prints can be reproduced by anybody. The exit code of a run with `--private` is nonzero when an active
+  private problem fails (5) and 2 when no private set is found.
+* **Never in a generated document.** `tools/build_verification_report.py` reads `verification/problems`
+  only and refuses a report that holds a problem of a private set (`benchfea.verify.assert_public`). The
+  only trace a private set may leave in the repository is the entry of its source in
+  [REFERENCES.md](REFERENCES.md) — edition, pages read, which examples were used and for what — and a summary
+  of outcomes without the source's printed values (counts and relative differences).
+* **What it means.** The outcome of a private set is a check made by whoever holds the material. **It is not
+  part of what "verified" means for the published library or for the dataset**, nobody without the material
+  can repeat it, and no count of the verification report includes it. Tier F is not affected: its rule
+  (hand calculation and AISC Design Examples) does not credit a private comparison.
+
+**Building one from your own copy of such a manual.** (1) Read the example and decide what is a target: the
+values the manual gives as independent (hand calculation, textbook, another program), not the output of the
+program the manual is about. (2) Write `model.json` from the statement — member properties as the manual
+states them; a named AISC shape goes into `model.template.json` and is completed from your shapes database
+(section 3) — and `problem.json` with the source, the pages, the targets as printed and the tolerance of the
+policy; `verification/problems/v2b_common.py` has the helpers the published builders use. (3) Say in
+`analysis` what the statement gives and what you assumed. Where the statement is silent on something that
+decides the result, do not pick the value that makes the numbers agree: quarantine the problem and write
+the question down. (4) Run `benchfea verify --private`; a target that does not reproduce is quarantined
+with a measured diagnosis, never loosened. (5) A design example written for another edition of the
+Specification is a target only where the example prints its equations and they are those of AISC 360-22
+for that case; otherwise record the engine's value next to it as information. (6) Keep the directory
+outside the repository's history, and keep a copy of it elsewhere: Git does not.
+
+One private set exists at the time of writing, built from reference R14 of
+[REFERENCES.md](REFERENCES.md); its outcome is summarised there.
 
 ## 4. Unstable models: verifying a diagnosis
 
@@ -589,6 +670,9 @@ measured two orders of magnitude slower in this project's environment.
   shows that forces and deflections along a member satisfy the member equations with the stored axial
   force; it does not replace the cross-check of the node results.
 * Problems with basis `recomputed-from-published-statement` are not reproductions of published numbers
+  (section 2, tier B).
+* Problems marked `+ owner-accepted assumption` (the AISC Design Examples frame) reproduce their source on
+  an assumption the source does not state; they are no independent evidence for what was assumed
   (section 2, tier B).
 * The record of a verified model states agreement at the tolerances listed — typically 10⁻⁶ for linear
   models and the foreign discretisation error (10⁻⁴…10⁻³) for second-order ones.

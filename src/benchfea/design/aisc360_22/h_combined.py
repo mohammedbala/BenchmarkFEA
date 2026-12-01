@@ -748,8 +748,8 @@ def _h3_interaction(ctx: DesignContext, demand: Demand, mo, Tc: float, t_check: 
     else:
         best = max(((value(q), None, tuple(float(v) for v in q)) for q in f), key=lambda b: b[0])
         x0 = 0.0
-    val, xs, q = best
-    pr, pc, mrx, mry, v, T = terms(q)
+    val, xs, q = float(best[0]), best[1], best[2]
+    pr, pc, mrx, mry, v, T = (float(z) for z in terms(q))
     notes = ["Eq. H3-6 is evaluated with the concurrent Pr, Mrx, Mry, Vr, Tr at every station where "
              "Tr >= 0.2 Tc, at the points where Tr = 0.2 Tc and at its maximum between stations inside that "
              "part (moments: cubic through the station values and slopes; N, V, T: linear), against the "

@@ -362,7 +362,8 @@ def test_status_pass_only_with_second_order_results_and_everything_checked():
     # not converged -> "incomplete"
     out = design.check(m, _hand_results(m, "secondOrder", converged=False))
     assert out.status == "incomplete" and any("did not converge" in w for w in out.warnings)
-    # a torsional moment that is not negligible (H3 not implemented) -> "incomplete", never "pass"
+    # a torsional moment in an I-shape that is not negligible by the engine rule (H3.3 not implemented)
+    # -> "incomplete", never "pass"
     out = design.check(m, _hand_results(m, "secondOrder", t=5.0e6))
     col = out.members["col"]
     assert col.status == "incomplete" and col.passed is False and any(s.startswith("torsion:") for s in col.not_checked)
@@ -520,3 +521,71 @@ def test_cantilever_and_overhang_from_the_model():
     m = build_model(data)
     tip = _by_name(design.check(m, solve.analyze(m)).members["tip"].checks)[ff.NAME_LTB]
     assert tip.status == "ok" and tip.inputs["Cb"] == (1.0, "dimensionless", "member")
+
+
+# ============================================================================== H3: torsion, model to design
+def _pipe_cantilever(torque, section=None):
+    """Cantilever 3 m, tip load 10 kN and a tip torque (kN, m): constant T, V = 10 kN, M = 30 kN m at the root."""
+    return {"formatVersion": "1.0.0", "units": {"force": "kN", "length": "m"}, "conventions": {"verticalAxis": "Z"},
+            "nodes": {"A": {"x": 0, "y": 0, "z": 0}, "B": {"x": 3, "y": 0, "z": 0}},
+            "supports": {"A": {"dofs": {k: "fixed" for k in ("ux", "uy", "uz", "rx", "ry", "rz")}}},
+            "materials": {"s": {"E": 2.0e8, "G": 7.72e7, "Fy": 345000, "Fu": 450000}},
+            "sections": {"p": section or {"type": "pipe", "D": 0.219, "t": 0.008}},
+            "members": {"m": {"i": "A", "j": "B", "section": "p", "material": "s"}},
+            "loadCases": {"L": {"loads": [{"type": "nodal", "node": "B", "Fz": -10, "Mx": torque}]}},
+            "combinations": {"U": {"factors": {"L": 1.0}, "analysisType": "secondOrder"}},
+            "design": {"defaults": {"method": "LRFD"}, "members": {"m": {}}}}
+
+
+def test_torsion_of_a_pipe_from_model_to_design_document_h3_1_h3_2():
+    """A `pipe` section is a round HSS: H3.1 torsional strength; T_r <= 0.2 T_c -> the H3.2 record and the
+    member can pass; above it Eq. H3-6 at the root (largest moment), in the units of the file."""
+    D, t = 219.0, 8.0
+    Di = D - 2.0 * t
+    Tc = 0.90 * 0.6 * 345.0 * math.pi * (D ** 4 - Di ** 4) / (32.0 * D / 2.0) / 1.0e6        # kN m: 100.57
+    Mc = 0.90 * 345.0 * (D ** 3 - Di ** 3) / 6.0 / 1.0e6                                    # Eq. F8-1: 110.6
+    Vc = 0.90 * 0.6 * 345.0 * math.pi * (D ** 2 - Di ** 2) / 4.0 / 2.0 / 1.0e3              # Eq. G5-1: 493.9 kN
+    # --- 10 kN m: 0.099 Tc -> neglected
+    m = build_model(_pipe_cantilever(10.0))
+    out = design.check(m, solve.analyze(m))
+    checks = {c.name: c for c in out.members["m"].checks}
+    n = checks[hc.NAME_T_NEGLECT]
+    doc = out.to_document(m)["members"]["m"]
+    as_doc = {c["name"]: c for c in doc["checks"]}
+    assert as_doc[hc.NAME_T]["capacity"] == pytest.approx(Tc, rel=1e-9) and as_doc[hc.NAME_T]["unit"] == "kN*m"
+    assert as_doc[hc.NAME_T_NEGLECT]["capacity"] == pytest.approx(0.2 * Tc, rel=1e-9)
+    assert n.advisory and n.passed and hc.NAME_H3 not in checks and hc.NAME_TORSION not in checks
+    assert out.members["m"].status == "pass" and out.members["m"].not_checked == []
+    # --- 40 kN m: 0.398 Tc -> Eq. H3-6 at the root: M/Mc + (V/Vc + T/Tc)^2
+    m = build_model(_pipe_cantilever(40.0))
+    out = design.check(m, solve.analyze(m))
+    checks = {c.name: c for c in out.members["m"].checks}
+    h = checks[hc.NAME_H3]
+    assert hc.NAME_T_NEGLECT not in checks and h.x == pytest.approx(0.0, abs=1e-9)
+    assert h.ratio == pytest.approx(30.0 / Mc + (10.0 / Vc + 40.0 / Tc) ** 2, rel=1e-6)
+    assert isinstance(h.ratio, float) and out.members["m"].status == "pass"
+    assert out.members["m"].governing.name == h.name
+    # --- 110 kN m: above Tc -> the torsional strength check fails the member
+    m = build_model(_pipe_cantilever(110.0))
+    out = design.check(m, solve.analyze(m))
+    assert out.members["m"].status == "fail" and {c.name: c for c in out.members["m"].checks}[hc.NAME_T].passed is False
+
+
+def test_torsion_of_i_shape_and_box_from_model_is_outside_the_scope():
+    """The same cantilever with an I-shape or a built-up box: no H3.1 / H3.2 record; the engine screening
+    record or `notChecked`, each saying that torsion is outside the implemented scope."""
+    for section in ({"type": "I", "d": 0.4, "bf": 0.2, "tf": 0.016, "tw": 0.01, "r": 0.02},
+                    {"type": "box", "H": 0.3, "B": 0.2, "t": 0.01}):
+        for torque, name in ((1.0e-4, hc.NAME_TORSION_SCREEN), (20.0, hc.NAME_TORSION)):
+            m = build_model(_pipe_cantilever(torque, section))
+            out = design.check(m, solve.analyze(m))
+            res = out.members["m"]
+            checks = {c.name: c for c in res.checks}
+            assert name in checks and not {hc.NAME_T, hc.NAME_T_NEGLECT, hc.NAME_H3} & set(checks)
+            c = checks[name]
+            assert "H3.3 (not implemented)" in c.clause
+            assert "OUTSIDE THE IMPLEMENTED SCOPE" in (c.reason + " ".join(c.notes))
+            if name == hc.NAME_TORSION:
+                assert c.status == "notChecked" and res.status == "incomplete"
+            else:
+                assert c.advisory and c.status == "ok" and res.status != "incomplete"

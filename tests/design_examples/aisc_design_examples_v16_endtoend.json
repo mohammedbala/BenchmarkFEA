@@ -1054,6 +1054,50 @@
     "Pc is printed as a Manual Table 6-1 value and Lp, Lr as Manual Table 3-2 values; Cb = 1.14 is the printed value (design variable)."
    ]
   },
+  "H.5A": {
+   "title": "Rectangular HSS6x4x1/4: torsional strength (H3.1)",
+   "pages": "H-16, H-17 (PDF 278-279)",
+   "shape": "HSS6X4X1/4",
+   "Fy": 50,
+   "inputs": {
+    "L_ft": 8,
+    "Tu_kipin": 66.2,
+    "Ta_kipin": 44.2
+   },
+   "printed": {
+    "h_t": 22.8,
+    "limit_2_45": 59.0,
+    "Fcr": 30.0,
+    "Tn": 303,
+    "phiTn": 273,
+    "Tn_over_Omega": 181
+   },
+   "notes": [
+    "The example states no length and no load: the model is 8 ft long (the span of Example H.5C) and carries the end torsional moments of Example H.5C; neither enters a compared value."
+   ]
+  },
+  "H.5B": {
+   "title": "Round HSS5.000x0.250, 14 ft long: torsional strength (H3.1)",
+   "pages": "H-18, H-19 (PDF 280-281)",
+   "shape": "HSS5.000X0.250",
+   "Fy": 50,
+   "inputs": {
+    "L_ft": 14,
+    "T_kipin": 25.0
+   },
+   "printed": {
+    "D_t": 21.5,
+    "Fcr_H3_2a": 133,
+    "Fcr_H3_2b": 175,
+    "Fcr": 30.0,
+    "Tn": 239,
+    "phiTn": 215,
+    "Tn_over_Omega": 143
+   },
+   "notes": [
+    "The example states no load: the model carries a torsional moment of 25 kip-in., which enters no compared value."
+   ]
+  },
   "H.5C": {
    "title": "Rectangular HSS6x4x1/4: available shear (G4) and flexural (F7) strengths used in the torsion interaction",
    "pages": "H-20 to H-23 (PDF 282-285)",
@@ -1083,7 +1127,7 @@
     "Mn_over_Omega_kipin": 256
    },
    "notes": [
-    "The load of the example acts with an eccentricity and twists the beam; torsion (Spec. H3) is outside the engine's scope, so the model carries the load without the eccentricity and only the shear and flexural strengths are compared.",
+    "The load of the example acts with an eccentricity and twists the beam. The input format has no distributed torsional member load, so the model carries the load without the eccentricity and only the shear and flexural strengths are compared here; the torsion interaction of the example (Spec. H3.2, Eq. H3-6) is reproduced in tests/test_design_combined.py from the force diagrams of the example.",
     "The example cites the Lp equation as Spec. Eq. F7-12; in ANSI/AISC 360-22 as supplied it is Eq. F7-10."
    ]
   },

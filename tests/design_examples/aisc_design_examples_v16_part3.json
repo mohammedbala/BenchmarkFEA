@@ -253,7 +253,7 @@
       "notes": [
         "The example lists neither Sx nor Ix; it shows Lb < Lp, for which the Specification needs neither.",
         "The example cites the Lp equation as Spec. Eq. F7-12; in ANSI/AISC 360-22 as printed it is Eq. F7-10.",
-        "The torsion part of the example (H3) is outside the engine's scope."
+        "The torsion part of the example (H3.2, Eq. H3-6) is in the record of the same example in aisc_design_examples_v16_part2.json."
       ]
     },
     "A-6.5": {

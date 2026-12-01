@@ -26,8 +26,15 @@ def test_clause_items_identify_the_equations_tables_and_cases_used():
     assert clause_items({"clause": "AISC 360-22 H1.1, Eq. H1-1b; Chapter E; Chapter F"}) == ["Eq. H1-1b"]
     assert clause_items({"clause": "AISC 360-22 G5, Eq. G5-1, G5-2a, G5-2b; G1; B3.2 Eq. B3-2"}) == [
         "Eq. G5-1", "Eq. G5-2a", "Eq. G5-2b", "Sec. G1", "Eq. B3-2"]
-    assert clause_items({"clause": "AISC 360-22 H3 (not implemented); engine screening rule"}) == [
-        "Sec. H3", "engine rule: screening rule"]
+    assert clause_items({"clause": "AISC 360-22 H3.3 (not implemented); engine screening rule"}) == [
+        "Sec. H3.3", "engine rule: screening rule"]
+    assert clause_items({"clause": "AISC 360-22 H3.2 (threshold Tr <= 0.2 Tc)"}) == ["Sec. H3.2"]
+    assert clause_items({"clause": "AISC 360-22 H3.2, Eq. H3-6; Chapter E; Chapter F; Chapter G"}) == ["Eq. H3-6"]
+    # an equation of the Commentary keeps its prefix; "with Fcr = 0.6 Fy" is text, not an item
+    assert clause_items({"clause": "AISC 360-22 H3.1(a), Eq. H3-1 with Fcr = 0.6 Fy; Commentary H3.1, Eq. C-H3-1; "
+                                   "B3.1 Eq. B3-1"}) == ["Eq. H3-1", "Eq. C-H3-1", "Eq. B3-1"]
+    assert clause_items({"clause": "AISC 360-22 H3.1(b), Eq. H3-1, H3-4; H3.1 User Note for C, Eq. C-H3-3; "
+                                   "B3.2 Eq. B3-2"}) == ["Eq. H3-1", "Eq. H3-4", "Eq. C-H3-3", "Eq. B3-2"]
     assert clause_items({"clause": "AISC 360-22 L1, L2 (the Specification sets no numeric limit: the limit is "
                                    "the user's)"}) == ["Sec. L1", "Sec. L2"]
     assert clause_items({"clause": "AISC 360-22 F2.2, Eq. F2-2, F2-5, F2-6, F2-7, F2-8a; F2.1, Eq. F2-1; B4.1, "
@@ -97,7 +104,14 @@ def test_items_whose_design_examples_evidence_needs_the_users_shapes_database():
     # the engine's torsion screening rule is not an item of the Specification and is never credited
     assert not any(k.startswith("engine rule") for k in reg["items"])
     covered = [k for k in reg["items"] if item_coverage(k)["status"] == "covered"]
-    assert len(reg["items"]) == 80 and len(covered) == 65
+    assert len(reg["items"]) == 90 and len(covered) == 71
+    # Section H3 (torsion of HSS): covered are the equations Examples H.5A to H.5C exercise; the buckling
+    # branches of H3.1 have a hand calculation only; nothing of H3.3 (non-HSS members) is in the registry
+    h3 = {k: item_coverage(k)["status"] for k in reg["items"] if "H3" in k}
+    assert h3 == {"Eq. H3-1": "covered", "Eq. H3-3": "covered", "Eq. H3-6": "covered", "Sec. H3.2": "covered",
+                  "Eq. C-H3-1": "covered", "Eq. C-H3-3": "covered", "Eq. H3-2a": "partial", "Eq. H3-2b": "partial",
+                  "Eq. H3-4": "partial", "Eq. H3-5": "partial"}
+    assert not any(item_coverage(k)["needsShapesDatabase"] for k in h3)
 
 
 def _check(name, clause, ratio=0.5, status="ok", demand=10.0, **kw):
@@ -183,3 +197,48 @@ def test_check_without_the_database_still_detects_a_stale_registry(tmp_path, mon
     broken["items"]["Eq. F2-7"]["b"][0]["test"] = "tests/test_design_endtoend.py::test_that_was_removed"
     with pytest.raises(SystemExit, match="no longer exists"):
         tool.merge_stored_database_entries(tool.without_database(stored), broken)
+
+
+def _cantilever(section, torque):
+    """Cantilever 3 m, tip load 10 kN and a tip torque (kN, m), second-order analysis."""
+    return {"formatVersion": "1.0.0", "units": {"force": "kN", "length": "m"}, "conventions": {"verticalAxis": "Z"},
+            "nodes": {"A": {"x": 0, "y": 0, "z": 0}, "B": {"x": 3, "y": 0, "z": 0}},
+            "supports": {"A": {"dofs": {k: "fixed" for k in ("ux", "uy", "uz", "rx", "ry", "rz")}}},
+            "materials": {"s": {"E": 2.0e8, "G": 7.72e7, "Fy": 345000, "Fu": 450000}},
+            "sections": {"p": section},
+            "members": {"m": {"i": "A", "j": "B", "section": "p", "material": "s"}},
+            "loadCases": {"L": {"loads": [{"type": "nodal", "node": "B", "Fz": -10, "Mx": torque}]}},
+            "combinations": {"U": {"factors": {"L": 1.0}, "analysisType": "secondOrder"}},
+            "design": {"defaults": {"method": "LRFD"}, "members": {"m": {}}}}
+
+
+def test_tier_f_and_torsion_hss_is_covered_other_members_are_not():
+    """Section H3 through the tier: a round HSS (`pipe`) with torsion below or above 20 % of T_c uses only
+    covered items; an I-shape or a built-up box with ANY torsional moment does not -- its record cites
+    H3.3 (not implemented) and the engine's rule, however small the torsion is."""
+    pytest.importorskip("benchfea.solve")
+    from benchfea import design, solve
+    from benchfea.model import build_model
+
+    def run(section, torque):
+        m = build_model(_cantilever(section, torque))
+        return tier_f(design.check(m, solve.analyze(m)))
+
+    pipe = {"type": "pipe", "D": 0.219, "t": 0.008}
+    t = run(pipe, 10.0)                                             # 0.10 Tc: torsion neglected (H3.2)
+    assert t.passed is True and {"Eq. H3-1", "Eq. C-H3-1", "Sec. H3.2"} <= set(t.details["itemsUsed"])
+    assert "Eq. H3-6" not in t.details["itemsUsed"]
+    assert t.details["itemsWhoseDesignExamplesTestsNeedTheShapesDatabase"] == []
+    t = run(pipe, 40.0)                                             # 0.40 Tc: Eq. H3-6
+    assert t.passed is True and {"Eq. H3-1", "Eq. C-H3-1", "Eq. H3-6"} <= set(t.details["itemsUsed"])
+    assert "Sec. H3.2" not in t.details["itemsUsed"]
+    for section in ({"type": "I", "d": 0.4, "bf": 0.2, "tf": 0.016, "tw": 0.01, "r": 0.02},
+                    {"type": "box", "H": 0.3, "B": 0.2, "t": 0.01}):
+        t = run(section, 1.0e-4)                                    # negligible by the engine's rule
+        assert t.passed is False and t.category == "not-covered"
+        assert {"Sec. H3.3", "engine rule: screening rule"} <= set(t.details["lacking"])
+        assert t.details["lacking"]["Sec. H3.3"]["lacking"] == ("no hand calculation (a); no Design Examples "
+                                                               "reproduction (b)")
+        t = run(section, 20.0)                                      # not negligible: notChecked
+        assert t.passed is False and any("torsion: notChecked" in s and "OUTSIDE THE IMPLEMENTED SCOPE" in s
+                                         for s in t.details["notCheckedOrRefused"])

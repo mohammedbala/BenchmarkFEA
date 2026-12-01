@@ -103,7 +103,9 @@ never targets).
 
 The second diagnosis points the same way as the one of `../aisc-de`: the program's printed result is reproduced
 (to 0.04 %) with shear deformation and shear areas d t_w, which the page does not state. For Sidesway 2 the
-program's value lies between the engine's values with and without shear deformation. Open question Q127 of
+program's value lies between the engine's values with and without shear deformation. (For the frame of
+`../aisc-de` the project owner has since accepted shear deformation as a labelled assumption; that decision does
+not cover these pages, which stay excluded.) Open question Q127 of
 [docs/OPEN_QUESTIONS.md](../../../docs/OPEN_QUESTIONS.md).
 
 ## How to read the index

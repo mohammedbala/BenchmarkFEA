@@ -117,7 +117,7 @@ loading code.
    * the analysis ran and every invariant of every combination passed;
    * the design status is `pass` or `conditional`: no failed check, no design ratio above
      `RATIO_MAX` = 1.0, and no applicable limit state that the design module cannot check (for
-     example torsion above its screening threshold);
+     example torsion of an I-shape above the engine's screening threshold);
    * at least half of the design members (`RATIO_BAND_FRACTION`) have their governing ratio inside
      `RATIO_BAND` = 0.3 … 1.1;
    * **stability** of the gravity combination `ULS1`: if the file asks for a linear buckling

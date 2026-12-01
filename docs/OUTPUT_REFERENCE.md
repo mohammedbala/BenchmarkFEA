@@ -126,11 +126,26 @@ displacements.
 | `unit` | unit of `demand`, `nominal` and `capacity`, as text |
 | `ratio` | `demand` / `capacity` |
 | `passed` | `true`, `false`, or `null` when not checked |
-| `advisory` | `true` for a check that never changes the member status (the slenderness notes) |
+| `advisory` | `true` for a check that never changes the member status (the slenderness notes and the two torsion records of 2.4 that are not checks) |
 | `combination`, `x` | the combination, and the distance from the start of the design member, at which the ratio occurs |
 | `inputs/<name>` | `{value, unit, source}`: every input the check used, with where it came from |
 | `details/<name>` | `{value, unit}`: intermediate values of the calculation |
 | `notes` | list of texts: assumptions, engine rules that are not text of the design code, and remarks |
+
+### 2.4 The records a torsional moment produces
+
+A member with a torsional moment in a combination gets, in that combination:
+
+| Member | `name` | What it is |
+|---|---|---|
+| round or rectangular HSS | `torsional strength` | the check of AISC 360-22 H3.1: `demand` = largest torsional moment T_r, `nominal` = T_n = F_cr·C (Eq. H3-1), `capacity` = T_c. The clause names the equation of F_cr that applied; `details` holds F_cr, the ratios and the torsional constant C, and `inputs` or the clause says where C came from (listed in the shapes database, or derived from the dimensions with the formula cited) |
+| the same, T_r ≤ 0.2 T_c everywhere | `torsion neglected in the interaction (Tr <= 0.2 Tc)` | a record, not a check (`advisory`): `demand` = T_r, `capacity` = 0.2 T_c. It says that the rule of H3.2 was applied and the torsional moment does not enter the interaction (H1) |
+| the same, T_r > 0.2 T_c somewhere | `combined torsion, shear, flexure and axial force` | the check of Eq. H3-6: `demand` = `ratio` = the largest value of the expression over the part of the member where T_r ≥ 0.2 T_c, `capacity` = 1, `x` = where it occurs; `details` holds the forces at that point and each term |
+| any other member (I-shape, built-up box), small torsion | `torsion outside the implemented scope: screening of the St. Venant shear stress (engine rule)` | **not a check of AISC 360-22** (`advisory`): the engine's own rule let the torsional moment be ignored (`demand` = estimated shear stress, `capacity` = 1 % of 0.6 F_y). Its notes say that torsion in this member is outside the implemented scope (Section H3.3 is not implemented) |
+| any other member, torsion above that threshold | `torsion` | `status` = `notChecked`, `demand` = T_r; the `reason` says that torsion in this member is outside the implemented scope. The member is `incomplete` |
+
+Design results that contain either of the last two records with more than a round-off value are
+never a verified reference ([VERIFICATION.md](VERIFICATION.md) section 2, tier F).
 
 Nothing in either document says that a result has been reviewed, approved or certified by anyone.
 What "verified" means, and which results can reach that status, is in

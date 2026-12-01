@@ -194,6 +194,15 @@ reproduction of a published number, and the report counts it separately. `derive
 the derivation script is kept under `verification/derive/`. A printed number the model was
 calibrated on is marked "reproduced by construction, not evidence" in its `precisionNote`.
 
+**An assumption the source does not state.** Do not put one into a model on your own account: a
+source that leaves the model open is a question for [docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md)
+and the problem is quarantined or excluded. Only if the project owner has accepted the assumption
+may the model hold it, and then `problem.json` lists it in `ownerAcceptedAssumptions` (one plain
+sentence each; `Library.add(..., assumptions=[...])`): what is assumed, that the source does not
+state it, why it was accepted, and what the problem therefore does not confirm. `benchfea verify`
+and the verification report print the list with the outcome. The tolerance policy is unchanged for
+such a problem. `verification/problems/aisc-de/` is the example.
+
 **Targets.** Each target is a path into the results document or a named extractor, a `value` in the
 units of the model file and in the engine's sign convention (`sign` records the mapping from the
 source's convention), and a `tolerance`.

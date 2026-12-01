@@ -191,6 +191,8 @@ def library_section(report) -> list:
         for a in r.owner_accepted_assumptions:
             L.append(f"* **owner-accepted modelling assumption (not stated by the source; this problem is no "
                      f"independent confirmation of it)**: {esc(a)}")
+        if r.owner_accepted_assumptions:
+            L.append("")
         for e in r.errors:
             L.append(f"* INVALID: {esc(e)}")
         if r.outcome == "not-run":
@@ -360,12 +362,21 @@ def run_bank(budget):
     return out
 
 
+def published_library(budget, progress=None, **options):
+    """The report of the PUBLISHED library (``verification/problems``) and of nothing else.  Private
+    validation sets (docs/VERIFICATION.md, "Private validation sets") are never part of a generated
+    document: the library root is given explicitly, and a report that holds a private problem is refused."""
+    report = V.verify_library(V.library_root(ROOT), budget=budget, progress=progress, **options)
+    V.assert_public(report)
+    return report
+
+
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     budget = 600.0
     t0 = time.perf_counter()
-    report = V.verify_library(budget=budget, progress=lambda r: print(f"  {r.outcome:<11} {r.id} ({r.seconds:.1f} s)",
-                                                                       flush=True))
+    report = published_library(budget, progress=lambda r: print(f"  {r.outcome:<11} {r.id} ({r.seconds:.1f} s)",
+                                                                 flush=True))
     bank = [] if "--no-bank" in argv else run_bank(budget)
     versions = report.versions
     c = report.counts()

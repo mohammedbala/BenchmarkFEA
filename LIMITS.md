@@ -332,7 +332,7 @@ Defined in: `docs/ARCHITECTURE.md` "Known limits of the design checks".
 | E | E3 flexural buckling about both axes; E4 torsional buckling of doubly symmetric members (Eq. E4-2); E7 slender elements; E2 slenderness as an **advisory** note | E4 for singly symmetric and unsymmetric members; bracing offset from the shear centre; E5 single angles; E6 built-up members; buckling stress from a buckling analysis; round sections with D/t ≥ 0.45E/Fy |
 | F | F2, F3 (I-shapes, compact web, major axis); F6 (I-shapes, minor axis); F7 (rectangular hollow sections and boxes: yielding, flange and web local buckling, lateral-torsional buckling); F8 (round); Cb from Eq. F1-1 | **F4 and F5: I-shapes with noncompact or slender webs (typical plate girders)**; slender webs of boxes (Eq. F7-7); F9–F12; F13 (holes, proportions); load height (loads applied at the top flange); any shape not listed |
 | G | G2.1 (webs of I-shapes without stiffeners), G4, G5, G6 | Transverse stiffeners and tension field action (G2.2, G2.3), G2.4, G3, G7, web openings; no interaction of shear in two directions |
-| H | H1.1 and H1.2 (axial force with bending), evaluated along the member | H1.3, H2, **H3 (torsion)**, H4. Torsion: see 3.4 |
+| H | H1.1 and H1.2 (axial force with bending), evaluated along the member; **H3.1** (torsional strength of round and rectangular HSS) and **H3.2** (HSS: torsion neglected up to 20 % of the available torsional strength, else the interaction of Eq. H3-6) | H1.3, H2, H4; **H3.3: torsion in any member that is not an HSS (I-shapes, built-up boxes)** — see 3.4; rectangular HSS with h/t above 260 in torsion |
 | L | deflection of a member relative to the line through its ends, against limits **you give** | AISC 360-22 sets no deflection limit; no drift check; members with a free end are `notChecked` |
 | C, App. 7, App. 8 | the analysis options of C2 (second order, stiffness reduction of C2.3, notional loads of Eq. C2-1) are in the analysis; warnings about inconsistent settings | The amplifiers B1 and B2 of Appendix 8 are **never applied**. The effective length method of Appendix 7 is not automated: K factors are inputs and are never computed or changed |
 | J, K | — | **No connection design of any kind**: bolts, welds, block shear, bearing, gussets, base plates, column web panel zones, concentrated forces on flanges and webs |
@@ -364,9 +364,25 @@ more shear area in one worked case). Defined in: `src/benchfea/design/section.py
 Where the Specification is silent the module either reports `notChecked` or applies a stated rule.
 The rules are listed in [docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md); the ones that matter most:
 
-* **Torsion.** H3 is not implemented. A member's torsion is ignored only if a simple estimate of
-  its shear stress is at most 1 % of 0.6Fy — a threshold chosen for this engine, not taken from
-  AISC. Above it the member is `incomplete`. Warping stresses are never considered.
+* **Torsion in members that are not HSS (I-shapes, built-up box sections): outside the implemented
+  scope.** Section H3.3 limits stresses under torsion — normal stress, shear stress and a buckling
+  stress "determined by analysis". They include the warping stresses of the cross-section, which
+  the analysis does not produce (its members carry uniform, St. Venant torsion only), and the
+  Specification gives no expression for the buckling stress. None of this is checked. A torsional
+  moment in such a member is ignored only if a simple estimate of its St. Venant shear stress is at
+  most 1 % of 0.6Fy — a threshold chosen for this engine, not taken from AISC; the output then
+  carries an advisory record that says so and that torsion is outside the scope. Above the
+  threshold the member is `incomplete`. Either way the design results of that model are never a
+  verified reference (5).
+* **Torsion in round and rectangular HSS (H3.1, H3.2): choices the text leaves open.** (a) The
+  20 % threshold and Eq. H3-6 are applied point by point along the member, as Example H.5C of the
+  AISC Design Examples does. (b) The HSS torsional constant C is the value listed in your shapes
+  database for a named shape; otherwise, for a rectangular HSS, the formula of the User Note of
+  H3.1, and for a round section (`pipe`) the polar moment of inertia divided by the radius
+  (Commentary Eq. C-H3-1). The User Note's formula for round HSS is larger than that (by 3 %
+  at D/t = 34, 5 % at D/t = 21.5, 12 % at D/t = 8) and is not used. (c) For a round section the resultant shear and the resultant moment are used
+  in Eq. H3-6. (d) A section of type `box` is a built-up box, not an HSS: H3.1 and H3.2 are not
+  applied to it.
 * **First-order forces.** A design run on first-order results is at best `conditional`: the
   Specification requires second-order effects, and the module does not amplify. Run the strength
   combinations as second order.
@@ -497,7 +513,7 @@ own test suite, but that is not the same thing.
 | Second order with members close to their buckling load | the other programs' error bound exceeds the limit of 5·10⁻³ | `docs/VERIFICATION.md` 7 |
 | Second order with shear deformation | no program | `docs/CROSSCHECK.md` 4 |
 | A mechanism that exists only because tension-only members are slack | no independent computation of which members are slack | `docs/VERIFICATION.md` 4 |
-| Many design results | tier F coverage is incomplete: 65 of the 80 clause items of the registry are fully covered; not fully covered are Eq. E4-1 and E4-2 (torsional buckling), Eq. E7-7, Eq. F3-2, Eq. F6-3 and F6-4, Eq. F7-5 and F7-6, Eq. F8-2 to F8-4, Eq. G2-10 and G2-11, Table B4.1a Case 8 and Table B4.1b Case 21. A member whose torsion makes the engine answer `notChecked`, or whose used checks include the engine's own torsion screening record, also fails the tier. Four covered items (Eq. F2-7, Section F3.1, Eq. F6-2, Eq. G2-3) rest on Design Examples tests that build the member from its shape name and can be re-run only with the user-supplied shapes database; without it those registry entries cannot be recomputed. A verified design reference of a generated model is the strength of the parametric section as the model defines it (computed properties, thin-wall J), not that of a rolled shape of the same outer dimensions. The dataset in `data/` was built before these four items were covered and holds no task with a design reference; it was not rebuilt | `docs/VERIFICATION.md` 2 (tier F); `src/benchfea/verify/design_coverage.json` |
+| Many design results | tier F coverage is incomplete: 71 of the 90 clause items of the registry are fully covered; not fully covered are Eq. E4-1 and E4-2 (torsional buckling), Eq. E7-7, Eq. F3-2, Eq. F6-3 and F6-4, Eq. F7-5 and F7-6, Eq. F8-2 to F8-4, Eq. G2-10 and G2-11, Eq. H3-2a, H3-2b, H3-4 and H3-5 (torsional buckling of HSS walls), Table B4.1a Case 8 and Table B4.1b Case 21. **Torsion in a member that is not an HSS** (every I-shape and built-up box of a space frame with rigid joints) is outside the implemented scope (3.4): such a member has either a `notChecked` torsion check or the engine's own screening record, and either one fails the tier — so no model of the families `multistorey_3d`, `pipe_rack` and `diaphragm_frame`, and no `stair_frame` model with torsion, has a verified design reference. Four covered items (Eq. F2-7, Section F3.1, Eq. F6-2, Eq. G2-3) rest on Design Examples tests that build the member from its shape name and can be re-run only with the user-supplied shapes database; without it those registry entries cannot be recomputed. A verified design reference of a generated model is the strength of the parametric section as the model defines it (computed properties, thin-wall J), not that of a rolled shape of the same outer dimensions. The dataset in `data/` was built before these four items were covered and holds no task with a design reference; it was not rebuilt | `docs/VERIFICATION.md` 2 (tier F); `src/benchfea/verify/design_coverage.json` |
 | Anything, when OpenSeesPy and PyNite are not installed | tier C cannot run | `docs/VERIFICATION.md` 7 |
 
 Second-order frames in general: each of the two other programs discretises the second-order
@@ -507,7 +523,7 @@ program alone (`docs/CROSSCHECK.md` 1.3). With this rule 342 of the 962 tasks of
 
 ### 4.4 The published problems
 
-173 problems are in `verification/problems/`: 109 are active and pass, 64 are quarantined with a
+173 problems are in `verification/problems/`: 114 are active and pass, 59 are quarantined with a
 written diagnosis (with the shapes database present; without it 42 of them are not run, see the
 second point below). Current numbers are in
 `docs/VERIFICATION_REPORT.md`. What a sceptical reader should know:
@@ -530,12 +546,19 @@ second point below). Current numbers are in
   The sixteen "with shear deformation" problems do not test shear deformation: the Commentary's
   own tolerance (3 % and 5 %) is wider than the whole shear effect. Defined in:
   `verification/problems/aisc-commentary/README.md`.
-* **The AISC Design Examples frame (10 problems) is quarantined**: the examples do not state the
-  shear areas or whether the software behind their figures included shear deformation, and the
-  model as stated (no shear deformation) is about 2 % stiffer. With shear deformation and the
-  engine's own shear-area definition the six first-order problems would reproduce every printed
-  number; that is recorded as a diagnosis and not used, because the source does not state it. The
-  four second-order problems are not reproduced either way. Defined in:
+* **The AISC Design Examples frame (10 problems) rests on an assumption the source does not
+  state.** The examples do not say whether the software behind their figures included shear
+  deformation, and give no shear area. Without shear deformation the model is about 2 % stiffer
+  than the printed first-order results. The project owner accepted shear deformation in these
+  frames (shear area: depth times web thickness, the engine's own definition; shear modulus
+  11,200 ksi as AISC 360-22 states) *because* it reproduces the first-order results. So these
+  problems are **not an independent confirmation of the engine's shear deformation or of its
+  shear-area definition**; every one of them says so in its outcome and in the report (basis
+  "published + owner-accepted assumption"). On that model five first-order problems reproduce
+  every printed number and are active; one first-order problem misses its drift by 1.02 times the
+  tolerance and is quarantined (it would pass with a shear modulus of E/2.6, or with the unrounded
+  loads; neither was chosen by the result); the four second-order problems are not reproduced
+  (drift 2.5 % to 3.9 % too large, cause not established) and are quarantined. Defined in:
   `verification/problems/aisc-de/README.md`.
 * **Eighteen textbook problems are quarantined only because of rounding in the book's hand
   calculations**; the engine agrees with the exact solution of the book's own equations. Defined
@@ -546,6 +569,11 @@ second point below). Current numbers are in
 * Plane problems from the sources are modelled in three dimensions with out-of-plane movements
   held and a large out-of-plane stiffness, because the engine has no continuous out-of-plane
   restraint of a member.
+* **Private validation sets are not part of any of this.** A user may run problems built from
+  material that cannot be redistributed (`benchfea verify --private`). Their content is not in the
+  repository, nobody without the material can repeat them, and their outcome is in no count of the
+  report and no part of what "verified" means here. One such set was run (reference R14).
+  Defined in: `docs/VERIFICATION.md` 3.1; `docs/REFERENCES.md`.
 
 ### 4.5 Common-mode risks: where one mistake would pass every check
 
@@ -689,8 +717,9 @@ These exist in the input format, the output or the code, and do less than their 
   engineer using other means;
 * anything in section 1.1 (nonlinear material, dynamics and seismic analysis, plates, cables,
   temperature), by approximation or workaround;
-* stability of beams against lateral-torsional buckling by analysis; plate girders; members with
-  significant torsion; connections; composite construction; seismic design;
+* stability of beams against lateral-torsional buckling by analysis; plate girders; I-shapes,
+  built-up boxes and other members that are not hollow structural sections under significant
+  torsion (3.4); connections; composite construction; seismic design;
 * slender structures where large displacements matter (cable-like systems, shallow arches,
   snap-through);
 * models larger than a few thousand degrees of freedom;
