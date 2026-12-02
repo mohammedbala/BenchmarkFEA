@@ -28,7 +28,7 @@ _COMMANDS = {
                "  benchfea verify verification/problems/derived/beam-point-load\n  benchfea verify --all"),
     "score": ("Score an answer file against a task of the benchmark and its verified reference (the hidden "
               "answers file). Prints the score in [0, 1] and the machine-readable reasons (docs/BENCHMARK.md).",
-              "benchfea score examples/answers/t40cdf0b8ed6778.answer.json --task data/tasks/train/t40cdf0b8ed6778.task.json\n"
+              "benchfea score examples/answers/t12d4a9f93a93d6.answer.json --task data/tasks/train/t12d4a9f93a93d6.task.json\n"
               "  benchfea score answer.json --task my.task.json --answers my.answers.json --json"),
     "bench": ("Benchmark helpers: build the dataset of verified tasks, run an agent in the environment.",
               "benchfea bench make-dataset --out my-dataset --seeds 0,1,4 --workers 4 --cache /tmp/benchfea-cache\n"

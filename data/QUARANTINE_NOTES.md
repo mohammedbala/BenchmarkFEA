@@ -2,12 +2,20 @@
 
 Written diagnoses of the attempts that the build logged with category `disagreement`, and of two
 groups of `not-representable` attempts that share one cause. They belong to the full manifest
-(`answers/manifest.json`) whose SHA-256 begins with `9a2903c6077d8f9c`; the counts by category are generated on the data card
+(`answers/manifest.json`) whose SHA-256 begins with `df7b9e5fc1bc0006`; the counts by category are generated on the data card
 (`DATA_CARD.md`, "Quarantine log"). Every attempt listed here stays quarantined: nothing is served
 from it, and no tolerance or check was changed because of it. The numbers were measured by running
 the model of the attempt again (`benchfea.bench.tasks._base_model` with the generator seed of the
 log entry, then `curveballs.apply` and `benchfea.verify.verify_model`); nobody has reviewed these
 notes.
+
+This build (tier F registry with Sections H3.1 and H3.2, digest `87d3ad87915a`) generated the same
+models as the build before it: every outside-program result was found in the cache of that build,
+and the quarantine log has the same 963 entries. The five `disagreement` entries are identical,
+text and numbers; the diagnoses below were measured for the build before and were not measured
+again. The only entries whose text changed are 174 that name the torsion record: the item that
+blocks is now written "Sec. H3.3" (torsion of members that are not HSS, outside the implemented
+scope) where it was "Sec. H3".
 
 ## Attempts logged as `disagreement` (5)
 

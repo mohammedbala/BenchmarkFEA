@@ -172,29 +172,29 @@ before; that is the point of the exercise.
 
 The benchmark's tasks are in [`data/tasks/`](data/DATA_CARD.md). A task of type "predict" names
 some results and asks for their values. The file
-[`examples/answers/t40cdf0b8ed6778.answer.json`](examples/answers/t40cdf0b8ed6778.answer.json) is
+[`examples/answers/t12d4a9f93a93d6.answer.json`](examples/answers/t12d4a9f93a93d6.answer.json) is
 an answer to one task of the training set; six of its seven numbers were read from an analysis and
 a design check of the task's model (`benchfea run`, `benchfea design`) and one, `q6`, was given the
 wrong sign on purpose.
 
 ```bash
-benchfea score examples/answers/t40cdf0b8ed6778.answer.json --task data/tasks/train/t40cdf0b8ed6778.task.json
+benchfea score examples/answers/t12d4a9f93a93d6.answer.json --task data/tasks/train/t12d4a9f93a93d6.task.json
 ```
 
 It prints (`...` stands for the lines of `q2` to `q5`, which look like that of `q1`):
 
 ```
-task t40cdf0b8ed6778 [predict, tool-allowed]: score 0.8571
+task t12d4a9f93a93d6 [predict, tool-allowed]: score 0.8571
   6 of 7 quantities within tolerance; score 0.857
-  q1: credit 1.000 (relative error 7.781e-05; full credit up to 1%)
+  q1: credit 1.000 (relative error 1.862e-05; full credit up to 1%)
   ...
   q6: credit 0.000 (relative error 2.000e+00; full credit up to 1%)
-  q7: credit 1.000 (relative error 8.292e-05; full credit up to 1%)
+  q7: credit 1.000 (relative error 2.849e-05; full credit up to 1%)
 ```
 
 The score is between 0 and 1. For this kind of task each quantity earns full credit up to 1 %
 error and none from 5 %; the score is the mean. The reference values are in the hidden file
-`data/answers/train/t40cdf0b8ed6778.answers.json`, which an agent must not see (`q7` is a design
+`data/answers/train/t12d4a9f93a93d6.answers.json`, which an agent must not see (`q7` is a design
 ratio: the task asks for one because the design results of its model are a verified reference).
 The other task types (diagnose what was changed, repair the model, design the member sizes) and
 their scoring are in

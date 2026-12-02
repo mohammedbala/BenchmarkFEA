@@ -308,6 +308,14 @@ def test_hand_h3_1_rectangular_hss_torsional_strength_three_branches():
     assert hc.fcr_rect_h3(E, FY, 2.45 * ROOT) == (pytest.approx(207.0), "H3-3")
     assert hc.fcr_rect_h3(E, FY, 3.07 * ROOT)[1] == "H3-4" and hc.fcr_rect_h3(E, FY, 260.0)[1] == "H3-5"
     assert hc.fcr_rect_h3(E, FY, 260.0001) == (None, "")
+    # ... and just ABOVE each limit the next equation applies (the ranges are "<=" at 2.45 and 3.07 sqrt(E/Fy)):
+    # h/t = 59.05 > 58.99: Eq. H3-4 = 207 x 58.989 / 59.05 = 206.79;  h/t = 74.0 > 73.92: Eq. H3-5 =
+    # 0.458 pi^2 200000 / 74.0^2 = 165.09
+    f4, eq4 = hc.fcr_rect_h3(E, FY, 59.05)
+    f5, eq5 = hc.fcr_rect_h3(E, FY, 74.0)
+    assert 2.45 * ROOT < 59.05 < 2.45 * ROOT * 1.002 and 3.07 * ROOT < 74.0 < 3.07 * ROOT * 1.002
+    assert (eq4, eq5) == ("H3-4", "H3-5")
+    assert f4 == pytest.approx(206.79, abs=0.01) and f5 == pytest.approx(165.09, abs=0.01)
     # Eq. H3-4 and H3-5 meet at 3.07 sqrt(E/Fy) to the precision of the printed coefficients (0.2 %)
     at = 3.07 * ROOT
     assert 0.6 * FY * 2.45 * ROOT / at == pytest.approx(0.458 * PI ** 2 * E / at ** 2, rel=3e-3)

@@ -14,7 +14,7 @@ Software: benchfea 0.1.0, python 3.13.18, numpy 2.5.3, scipy 1.18.1, foreign:ope
 * **Problems that need the AISC Shapes Database v16.0: 42** (the 32 problems of `aisc-commentary`, the 10 problems of `aisc-de`; each says so under "limits" in section 2.1). They name standard shapes and take their section properties at run time from the user's own copy of the database, which is not part of the repository; no value of it is stored here.
 * **The database was present for this report and all 42 were run** (37 passed, 5 quarantined, 0 failed or invalid). **A user without the database sees something else:** `benchfea verify --all` then reports these 42 as `NOT RUN` (neither passed nor failed, exit code unaffected) and the other 131 as here: 77 passed, 0 failed, 54 quarantined, 0 invalid, 42 not run. Nothing in sections 2 and 3 about those problems can be recomputed without the database; the model bank (section 4) and the tier-F registry (section 5) are read without it, but the registry entries marked as needing the database cannot be recomputed either.
 * **Problems on an owner-accepted modelling assumption: 10** (5 passed, 5 quarantined, 0 not run). Their model holds an assumption that the source does not state and that the project owner accepted; it is quoted with each problem in section 2.1. A passed problem of this kind reproduces the source's printed numbers on that assumption; it is no independent confirmation of what was assumed.
-* Run time of this report: 229 s (single BLAS thread).
+* Run time of this report: 196 s (single BLAS thread).
 
 ### 1.1 What the problems compare against
 
@@ -3842,55 +3842,55 @@ These models were written to review the solver (every modelling feature, alone a
 
 | model | kind | status | tiers passed | not passed | tableau | time [s] |
 |---|---|---|---|---|---|---|
-| `L01_skew_rolls_everything` | results | **quarantined** | DE | C (not-representable) | 1.14e-13 | 0.9 |
-| `L02_space_frame_y_up_kip_in` | results | **verified** | CDE | - | 9.87e-14 | 0.6 |
-| `L03_partial_releases_axis_aligned_kn_mm` | results | **quarantined** | DE | C (not-representable) | 5.66e-15 | 0.7 |
-| `L04_full_releases_of_every_kind` | results | **verified** | CDE | - | 2.11e-14 | 0.9 |
-| `L05_offsets_off_axis_skew` | results | **verified** | CDE | - | 5.30e-14 | 0.8 |
-| `L06_releases_together_with_offsets` | results | **quarantined** | DE | C (not-representable) | 1.31e-13 | 1.1 |
+| `L01_skew_rolls_everything` | results | **quarantined** | DE | C (not-representable) | 1.14e-13 | 0.6 |
+| `L02_space_frame_y_up_kip_in` | results | **verified** | CDE | - | 9.87e-14 | 0.5 |
+| `L03_partial_releases_axis_aligned_kn_mm` | results | **quarantined** | DE | C (not-representable) | 5.66e-15 | 0.6 |
+| `L04_full_releases_of_every_kind` | results | **verified** | CDE | - | 2.11e-14 | 0.7 |
+| `L05_offsets_off_axis_skew` | results | **verified** | CDE | - | 5.30e-14 | 0.7 |
+| `L06_releases_together_with_offsets` | results | **quarantined** | DE | C (not-representable) | 1.31e-13 | 1.0 |
 | `L07_rigid_links_with_lever_arms` | results | **verified** | CDE | - | 3.80e-12 | 0.5 |
-| `L08_diaphragm_z_up_unequal_columns` | results | **verified** | CDE | - | 1.19e-14 | 0.7 |
-| `L09_two_storey_diaphragms_y_up` | results | **verified** | CDE | - | 5.32e-14 | 1.1 |
-| `L10_diaphragm_normal_x_wall` | results | **verified** | CDE | - | 1.66e-14 | 0.8 |
-| `L11_support_springs_stiff_and_soft` | results | **verified** | CDE | - | 9.27e-14 | 0.4 |
-| `L12_prescribed_support_displacements` | results | **verified** | CDE | - | 3.13e-14 | 0.7 |
-| `L13_trapezoid_partial_projected_on_inclined` | results | **verified** | CDE | - | 8.08e-15 | 0.7 |
-| `L14_self_weight_direction_subset_lbf_ft` | results | **verified** | CDE | - | 3.94e-14 | 0.6 |
-| `L15_shear_deformation_deep_short_members` | results | **quarantined** | DE | C (not-representable) | 2.03e-15 | 0.5 |
-| `L16_space_truss_with_member_loads` | results | **verified** | CDE | - | 2.42e-14 | 0.8 |
-| `L17_grillage_torsion_point_moments` | results | **verified** | CDE | - | 1.76e-15 | 0.6 |
-| `L18_gerber_beam_with_hinges` | results | **verified** | ACDE | - | 6.56e-15 | 0.9 |
-| `L19_very_short_and_very_long_members` | results | **verified** | CDE | - | 1.11e-10 | 0.5 |
+| `L08_diaphragm_z_up_unequal_columns` | results | **verified** | CDE | - | 1.19e-14 | 0.6 |
+| `L09_two_storey_diaphragms_y_up` | results | **verified** | CDE | - | 5.32e-14 | 0.9 |
+| `L10_diaphragm_normal_x_wall` | results | **verified** | CDE | - | 1.66e-14 | 0.5 |
+| `L11_support_springs_stiff_and_soft` | results | **verified** | CDE | - | 9.27e-14 | 0.3 |
+| `L12_prescribed_support_displacements` | results | **verified** | CDE | - | 3.13e-14 | 0.5 |
+| `L13_trapezoid_partial_projected_on_inclined` | results | **verified** | CDE | - | 8.08e-15 | 0.5 |
+| `L14_self_weight_direction_subset_lbf_ft` | results | **verified** | CDE | - | 3.94e-14 | 0.5 |
+| `L15_shear_deformation_deep_short_members` | results | **quarantined** | DE | C (not-representable) | 2.03e-15 | 0.4 |
+| `L16_space_truss_with_member_loads` | results | **verified** | CDE | - | 2.42e-14 | 0.6 |
+| `L17_grillage_torsion_point_moments` | results | **verified** | CDE | - | 1.76e-15 | 0.5 |
+| `L18_gerber_beam_with_hinges` | results | **verified** | ACDE | - | 6.56e-15 | 0.8 |
+| `L19_very_short_and_very_long_members` | results | **verified** | CDE | - | 1.11e-10 | 0.4 |
 | `L20_zero_loads` | results | **verified** | CDE | - | 0.00e+00 | 0.5 |
-| `L21_offsets_and_loads_on_constrained_slaves` | results | **verified** | CDE | - | 1.14e-13 | 1.5 |
-| `L22_mixed_n_mm_y_up_no_shear_area_on_one_axis` | results | **quarantined** | DE | C (not-representable) | 2.91e-14 | 0.6 |
-| `L23_prescribed_displacement_of_a_rigid_link_master` | results | **verified** | CDE | - | 1.78e-14 | 0.6 |
-| `L24_building_diaphragm_braces_hinged_beams_kip_ft` | results | **verified** | CDE | - | 1.31e-13 | 1.2 |
-| `L25_inclined_supports_emulated_by_releases_and_springs` | results | **quarantined** | DE | C (not-representable) | 4.87e-14 | 1.0 |
+| `L21_offsets_and_loads_on_constrained_slaves` | results | **verified** | CDE | - | 1.14e-13 | 1.3 |
+| `L22_mixed_n_mm_y_up_no_shear_area_on_one_axis` | results | **quarantined** | DE | C (not-representable) | 2.91e-14 | 0.5 |
+| `L23_prescribed_displacement_of_a_rigid_link_master` | results | **verified** | CDE | - | 1.78e-14 | 0.5 |
+| `L24_building_diaphragm_braces_hinged_beams_kip_ft` | results | **verified** | CDE | - | 1.31e-13 | 0.9 |
+| `L25_inclined_supports_emulated_by_releases_and_springs` | results | **quarantined** | DE | C (not-representable) | 4.87e-14 | 0.8 |
 | `L26_shear_deformation_uniform_loads_only` | results | **quarantined** | DE | C (not-representable) | 1.26e-15 | 0.4 |
-| `L27_skew_frame_bending_releases_and_offsets_uniform_loads` | results | **verified** | CDE | - | 8.34e-14 | 1.1 |
-| `S01_cantilever_beam_column_both_planes` | results | **verified** | CDE | - | 1.44e-14 | 1.1 |
-| `S02_cantilever_beam_column_with_shear_deformation_and_tension` | results | **quarantined** | DE | C (not-representable) | 1.86e-14 | 1.2 |
-| `S03_portal_with_leaning_column` | results | **verified** | CDE | - | 4.96e-13 | 2.5 |
-| `S04_skew_space_frame_y_up_kip_in` | results | **verified** | CDE | - | 1.47e-04 | 7.3 |
-| `S05_offsets_along_the_axis_carrying_compression` | results | **quarantined** | DE | C (not-representable) | 2.10e-13 | 4.6 |
-| `S06_truss_members_with_transverse_load_and_partial_releases` | results | **verified** | CDE | - | 3.99e-03 | 5.7 |
-| `S07_columns_under_self_weight_varying_axial_force` | results | **quarantined** | DE | C (not-representable) | 4.55e-01 | 6.2 |
-| `S08_diaphragm_storey_with_leaning_columns` | results | **quarantined** | DE | C (not-representable) | 1.29e-14 | 5.3 |
-| `T01_two_storey_x_braced_frame` | results | **verified** | CDE | - | 9.21e-14 | 0.6 |
+| `L27_skew_frame_bending_releases_and_offsets_uniform_loads` | results | **verified** | CDE | - | 8.34e-14 | 0.8 |
+| `S01_cantilever_beam_column_both_planes` | results | **verified** | CDE | - | 1.44e-14 | 0.9 |
+| `S02_cantilever_beam_column_with_shear_deformation_and_tension` | results | **quarantined** | DE | C (not-representable) | 1.86e-14 | 1.0 |
+| `S03_portal_with_leaning_column` | results | **verified** | CDE | - | 4.96e-13 | 1.8 |
+| `S04_skew_space_frame_y_up_kip_in` | results | **verified** | CDE | - | 1.47e-04 | 5.8 |
+| `S05_offsets_along_the_axis_carrying_compression` | results | **quarantined** | DE | C (not-representable) | 2.10e-13 | 3.6 |
+| `S06_truss_members_with_transverse_load_and_partial_releases` | results | **verified** | CDE | - | 3.99e-03 | 4.8 |
+| `S07_columns_under_self_weight_varying_axial_force` | results | **quarantined** | DE | C (not-representable) | 4.55e-01 | 4.9 |
+| `S08_diaphragm_storey_with_leaning_columns` | results | **quarantined** | DE | C (not-representable) | 1.29e-14 | 4.5 |
+| `T01_two_storey_x_braced_frame` | results | **verified** | CDE | - | 9.21e-14 | 0.5 |
 | `T02_space_tower_with_cross_bracing_y_up_kip_in` | results | **verified** | CDE | - | 2.12e-13 | 1.3 |
-| `T03_compression_only_props_and_tension_only_ties_with_settlement` | results | **verified** | CDE | - | 4.12e-11 | 0.5 |
+| `T03_compression_only_props_and_tension_only_ties_with_settlement` | results | **verified** | CDE | - | 4.12e-11 | 0.4 |
 | `U01_supports_leave_a_rigid_translation` | diagnosis | **verified** | NKCE | - | - | 0.3 |
 | `U02_plane_frame_on_two_pins_rotates_about_the_support_line` | diagnosis | **verified** | NKCE | - | - | 0.3 |
 | `U03_joint_with_all_member_ends_released` | diagnosis | **verified** | NKCE | - | - | 0.3 |
-| `U04_collinear_pin_ended_members` | diagnosis | **verified** | NKCE | - | - | 0.3 |
-| `U05_member_spins_about_its_own_axis` | diagnosis | **verified** | NKCE | - | - | 0.3 |
-| `U06_storey_held_by_the_diaphragm_only` | diagnosis | **verified** | NKCE | - | - | 0.5 |
-| `U07_pin_jointed_portal_sways` | diagnosis | **verified** | NKCE | - | - | 0.4 |
+| `U04_collinear_pin_ended_members` | diagnosis | **verified** | NKCE | - | - | 0.2 |
+| `U05_member_spins_about_its_own_axis` | diagnosis | **verified** | NKCE | - | - | 0.2 |
+| `U06_storey_held_by_the_diaphragm_only` | diagnosis | **verified** | NKCE | - | - | 0.3 |
+| `U07_pin_jointed_portal_sways` | diagnosis | **verified** | NKCE | - | - | 0.3 |
 | `U08_second_part_not_connected_to_the_supported_part` | diagnosis | **verified** | NKCE | - | - | 0.3 |
-| `U09_tension_only_bracing_goes_slack` | diagnosis | **quarantined** | NKE | - | - | 0.1 |
+| `U09_tension_only_bracing_goes_slack` | diagnosis | **quarantined** | NKE | - | - | 0.0 |
 | `U10_gravity_only_on_tension_only_x_bracing_is_not_determined` | diagnosis | **quarantined** | NKE | - | - | 0.1 |
-| `U11_beam_free_to_slide_along_its_axis` | diagnosis | **verified** | NKCE | - | - | 0.3 |
+| `U11_beam_free_to_slide_along_its_axis` | diagnosis | **verified** | NKCE | - | - | 0.2 |
 | `U12_member_release_mechanism` | results | **refused** | - | - | - | 0.0 |
 
 The tableau solver takes the axial force constant over a piece of a member, and the column above is its run with one piece per member. In a second-order model whose axial force varies along a member (self weight of columns, loads along a member) that number is the tableau's own discretisation error. Every second-order model with a difference above 1e-06 was therefore run again with more pieces per member (extra evidence only; it changes no status):
