@@ -371,8 +371,10 @@ The rules are listed in [docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md); the on
   Specification gives no expression for the buckling stress. None of this is checked. A torsional
   moment in such a member is ignored only if a simple estimate of its St. Venant shear stress is at
   most 1 % of 0.6Fy — a threshold chosen for this engine, not taken from AISC; the output then
-  carries an advisory record that says so and that torsion is outside the scope. Above the
-  threshold the member is `incomplete`. Either way the design results of that model are never a
+  carries an advisory record that says so and that torsion is outside the scope. The status of
+  the member is not changed by that record: a member whose other checks pass still reads `pass`,
+  although its torsion was not checked against AISC 360-22. Above the threshold the member is
+  `incomplete`. Either way the design results of that model are never a
   verified reference (5).
 * **Torsion in round and rectangular HSS (H3.1, H3.2): choices the text leaves open.** (a) The
   20 % threshold and Eq. H3-6 are applied point by point along the member, as Example H.5C of the

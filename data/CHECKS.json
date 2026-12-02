@@ -63,7 +63,7 @@
    }
   },
   "findings": [],
-  "manifestSha256": "9a2903c6077d8f9c39e724621fc8cc973ac91a3395aeb0f23a25b216e27a2053",
+  "manifestSha256": "df7b9e5fc1bc0006c03b6cdc5cae9ff455b282e1bc6b4d2a2b614a8d40a0d253",
   "referenceAnswerScores1": 962,
   "repair": {
    "givenModelScoresBelowReference": 271,

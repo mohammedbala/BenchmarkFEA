@@ -54,7 +54,7 @@ python3 tools/audit_dataset.py data
 python3 tools/build_dataset_docs.py
 ```
 
-Versions of this build: benchfea 0.1.0, python 3.13.18, numpy 2.5.3, scipy 1.18.1, foreign:opensees 3.8.0.0, foreign:pynite 3.2.1, task 2, designCoverage 45eb79d8a1aa.
+Versions of this build: benchfea 0.1.0, python 3.13.18, numpy 2.5.3, scipy 1.18.1, foreign:opensees 3.8.0.0, foreign:pynite 3.2.1, task 2, designCoverage 87d3ad87915a.
 
 Cells planned: 8 families × 33 curve balls × 2 seeds (0 and 4) = 528; with a verified instance: 292. Entries in the quarantine log of the full manifest: 963.
 <!-- /generated:build -->
@@ -91,8 +91,8 @@ With the code of this repository; no file under `data/tasks` or `data/answers` i
 
 | mode | tasks | predict | diagnose | repair | design |
 |---|---|---|---|---|---|
-| `no-solver` | 482 | 128 | 142 | 140 | 72 |
-| `tool-allowed` | 480 | 137 | 150 | 131 | 62 |
+| `no-solver` | 457 | 124 | 140 | 130 | 63 |
+| `tool-allowed` | 505 | 141 | 152 | 141 | 71 |
 
 | family | tasks | train | held-out | cells | cells verified |
 |---|---|---|---|---|---|
