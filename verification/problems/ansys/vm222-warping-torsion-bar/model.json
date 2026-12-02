@@ -1,0 +1,80 @@
+{
+ "name": "ansys/vm222-warping-torsion-bar",
+ "formatVersion": "1.1.0",
+ "units": {
+  "force": "N",
+  "length": "mm"
+ },
+ "conventions": {
+  "verticalAxis": "Z"
+ },
+ "nodes": {
+  "a": {
+   "x": 0.0,
+   "y": 0.0,
+   "z": 0.0
+  },
+  "b": {
+   "x": 1000.0,
+   "y": 0.0,
+   "z": 0.0
+  }
+ },
+ "supports": {
+  "a": {
+   "type": "fixed",
+   "warping": "fixed"
+  },
+  "b": {
+   "type": "fixed",
+   "warping": "fixed"
+  }
+ },
+ "materials": {
+  "M": {
+   "E": 217396.3331684,
+   "G": 81386.6878
+  }
+ },
+ "sections": {
+  "S": {
+   "type": "properties",
+   "A": 312.0,
+   "Iz": 316576.0,
+   "Iy": 316576.0,
+   "J": 431.9789998874976,
+   "Cw": 32344000.000005845
+  }
+ },
+ "members": {
+  "m": {
+   "i": "a",
+   "j": "b",
+   "section": "S",
+   "material": "M"
+  }
+ },
+ "loadCases": {
+  "L": {
+   "loads": [
+    {
+     "type": "memberTorque",
+     "member": "m",
+     "m1": 1.0
+    }
+   ]
+  }
+ },
+ "combinations": {
+  "C": {
+   "factors": {
+    "L": 1.0
+   }
+  }
+ },
+ "analysis": {
+  "shearDeformation": false,
+  "resultStations": 5,
+  "torsion": "warping"
+ }
+}

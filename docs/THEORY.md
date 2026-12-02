@@ -16,7 +16,8 @@ Sections: 1 element · 2 end releases · 3 rigid end offsets · 4 constraints ·
 10 second-order member · 11 linear buckling · 12 second-order analysis of a
 combination · 13 tension-only and compression-only members · 14 stiffness
 reduction and notional loads · 15 invariants of a second-order solution ·
-16 scope and limits of the nonlinear analyses.
+16 scope and limits of the nonlinear analyses · 17 independent review ·
+18 warping torsion (`analysis.torsion = "warping"`).
 
 ## 1. Element
 
@@ -36,12 +37,15 @@ centroidal axes (∫y dA = ∫z dA = ∫yz dA = 0):
 
 Shear strains of the axis: `γxy = v′ − θz`, `γxz = w′ + θy`; with the shear
 areas `Asy, Asz`: `Vy = G Asy (v′ − θz)`, `Vz = G Asz (w′ + θy)`. Torsion
-(uniform, St. Venant): `T = GJ θx′`. There is no warping degree of freedom:
-the member has no bimoment and no warping torque, and the torsional moment it
-reports is carried by St. Venant shear stresses alone. For a closed section
-(pipe, hollow section) that is the actual state of stress; for an open
-section (I-shape) it is not, which is why the design module does not check
-torsion in such members ([LIMITS.md](../LIMITS.md) 3.4, AISC 360-22 H3.3).
+(uniform, St. Venant): `T = GJ θx′`. With the default `analysis.torsion =
+"uniform"` there is no warping degree of freedom: the member has no bimoment
+and no warping torque, and the torsional moment it reports is carried by
+St. Venant shear stresses alone. For a closed section (pipe, hollow section)
+that is the actual state of stress; for an open section (I-shape) it is not
+([LIMITS.md](../LIMITS.md) 3.4, AISC 360-22 H3.3). With `analysis.torsion =
+"warping"` the torsion of doubly symmetric I-shapes is the nonuniform torsion
+of section 18; everything else in sections 1 to 17 is unchanged by it, because
+torsion is uncoupled from the other five actions in member axes.
 Hence the kinematic–elastic equations
 
     u′ = N / EA                 θx′ = T / GJ
@@ -54,8 +58,11 @@ are dropped: `v′ = θz`, `w′ = −θy`, i.e. `Mz = EIz v″`, `My = −EIy w
 Equilibrium of a slice dx under line loads `(wx, wy, wz)` per unit length
 (force balance; moment balance about the z and y axes through the slice):
 
-    N′ = −wx     Vy′ = −wy     Vz′ = −wz     T′ = 0
+    N′ = −wx     Vy′ = −wy     Vz′ = −wz     T′ = −m
     Mz′ = −Vy    My′ = +Vz                                                 (2)
+
+(`m` = distributed torque about +x per unit length, load type `memberTorque`;
+zero for every other load.)
 
 A point force `P` at x = a makes the force resultants drop by `P` across a
 (`s(a⁺) = s(a⁻) − P`), a point moment likewise for the moment resultants;
@@ -230,7 +237,10 @@ The model layer hands over member loads in local axes on the flexible length
 (global directions rotated by R; a projected load multiplied by
 `|x_local × direction|`). Self weight is the line load
 `factor · γ · A · (R · direction)` on the flexible length. Truss members
-receive member loads too (not torques about their axis: refused).
+receive member loads too (not torques about their axis: refused). A
+distributed torque (`memberTorque`) is the line torque `m(x)` about local +x,
+linear between its two ends; with uniform torsion it is integrated like the
+other line loads (`T` quadratic, `θx` cubic between load break points).
 
 ### 5.2 Fixed-end forces
 
@@ -549,7 +559,10 @@ linear displacement fields `1 − x/h` and `x/h` (the exact homogeneous
 solutions, so the result is exact) the end forces on the bar are
 `−∫ w_x (1 − x/h) dx = −(w_a h/2 + w_s h²/6)` and
 `−∫ w_x x/h dx = −(w_a h/2 + w_s h²/3)`. Point loads at the two ends of a
-piece act on the held end DOFs directly.
+piece act on the held end DOFs directly. The same two expressions with the
+distributed torque `m = m_a + m_s x` give the fixed-end torques of the uniform
+torsion bar. With `analysis.torsion = "warping"` the torsion of a piece is the
+warping member of section 18 (18.9); it stays first order.
 
 ### 10.6 End connections
 
@@ -810,7 +823,8 @@ accepted (e.g. zero load).
 ## 14. Stiffness reduction and notional loads (AISC 360-22 C2.3, C2.2b)
 
 * **C2.3(a)**: factor 0.80 (`analysis.stiffnessReduction.factor`) on EA, EI,
-  GJ and G·As of the listed members (default: all).
+  GJ and G·As of the listed members (default: all), and on E·Cw when the
+  torsion of the member includes warping (18.9).
 * **C2.3(b)**: τ_b additionally on the flexural stiffness only (User Note of
   C2.3(b): `0.8 τ_b EI`, 0.8 × the other stiffnesses). `"computed"`:
   Eq. C2-2a (`αP_r/P_ns ≤ 0.5`: τ_b = 1.0) / Eq. C2-2b
@@ -860,9 +874,11 @@ exactly the couples of the member axial forces.
   principal planes — joint translation (P-Δ) and member curvature (P-δ),
   compression and tension, with shear deformation — and on rigid end offsets.
 * **Not included:** the effect of bending moments, shear forces and torque on
-  the stiffness, and of the axial force on torsion (no `N r₀²` term, no
-  warping). **Lateral-torsional, torsional and flexural-torsional buckling are
-  therefore not captured** by the second-order or the buckling analysis.
+  the stiffness, and of the axial force on torsion (no `N r₀²` term). With
+  `analysis.torsion = "warping"` the torsion includes warping but stays first
+  order and uncoupled from bending (18.9). **Lateral-torsional, torsional and
+  flexural-torsional buckling are therefore not captured** by the second-order
+  or the buckling analysis, with either torsion theory.
 * Small-displacement theory: no large rotations, no bowing (axial shortening
   due to bending), no change of the axial stiffness with N; the elongation
   used for one-sided members is first order.
@@ -931,3 +947,308 @@ Findings of the review that are limits rather than errors:
   arm (25 % low at an amplification of 3); the engine's term (10.7) agrees with
   stiff stub members in both programs.
 
+
+## 18. Warping torsion (`torsion.py`, `warping.py`)
+
+Option `analysis.torsion = "warping"` (default `"uniform"`: nothing in this
+section is used and every result is the one of sections 1 to 17).
+
+### 18.1 Scope
+
+Doubly symmetric I-section: local x along the member, y the depth direction,
+z the width; flange mid-lines at y = ±h/2, h = d − tf; twist φ(x) about x. By
+double symmetry the twist centre is the centroid, i.e. the member axis.
+Members whose section is not of this kind keep the uniform torsion of 1.1:
+closed sections and sections with Cw = 0 (their warping stiffness is nil or
+negligible), and singly symmetric shapes (channels, tees), whose shear centre
+is not on the member axis. A section given by its properties with Cw > 0 is
+treated like the I-shape (the user states that its twist centre is the member
+axis; the analysis needs only GJ and E·Cw).
+
+### 18.2 Kinematics, stresses, torque
+
+1. **Kinematics.** The section rotates rigidly in its plane: a point (y, z)
+   moves by v = −zφ, w = yφ. Along a flange the tangential displacement is
+   w = ±(h/2)φ. For a thin open wall the mid-surface shear strain is taken as
+   zero: ∂u/∂z + ∂w/∂x = 0 on the flange, ∂u/∂y + ∂v/∂x = 0 on the web
+   (z = 0). This gives the axial (warping) displacement u = −ω φ′ with
+   ω = y·z on the flanges and ω = 0 on the web.
+2. **Normal stress.** σ = E ∂u/∂x = −E ω φ″. By symmetry
+   ∫σ dA = ∫σ y dA = ∫σ z dA = 0: warping gives no axial force and no bending
+   moment. This is why torsion stays uncoupled from the other five actions.
+3. **Bimoment.** B = −∫σ ω dA = E·Cw·φ″ with Cw = ∫ω² dA = tf·bf³·h²/24 (the
+   formula of `sections.py`). In words: each flange bends in its own plane
+   with moment M_f = E·I_f·(h/2)·φ″, I_f = tf·bf³/12, and B = M_f·h.
+4. **Torque.** St. Venant part T_sv = GJ·φ′ (the theory of 1.1). The flange
+   shears V_f = −M_f′ form a couple T_w = V_f·h = −E·Cw·φ‴. Total
+   T = GJ·φ′ − E·Cw·φ‴, and T_w = −B′.
+5. **Equilibrium.** Virtual work
+   ∫(GJ φ′δφ′ + E·Cw φ″δφ″)dx = ∫m δφ dx + end terms, integrated by parts,
+   gives the governing equation
+
+       E·Cw·φ⁗ − GJ·φ″ = m          (m = torque per length),  i.e.  T′ = −m,
+
+   and the end pairs: T works on φ, B works on ψ = φ′.
+
+Names used from here on and in the results: ψ = φ′ (rate of twist),
+B = E·Cw·ψ′, T_sv = GJ·ψ, T_w = −B′, T = T_sv + T_w, k² = GJ/(E·Cw), z = kL.
+
+### 18.3 Exact member
+
+Homogeneous solution: the characteristic equation λ²(E·Cw λ² − GJ) = 0 gives
+φ = c1 + c2·x + c3·cosh kx + c4·sinh kx. With the degrees of freedom
+(φi, ψi, φj, ψj) and the work-conjugate actions on the member
+(−T(0), −B(0), T(L), B(L)), solving for the four constants gives, with
+s = sinh z, c = cosh z, D = 2(1 − c) + z·s:
+
+    K = (GJ/D) · | k s      c−1          −k s     c−1        |
+                 | c−1      (zc−s)/k     −(c−1)   (s−z)/k    |
+                 | −k s     −(c−1)       k s      −(c−1)     |
+                 | c−1      (s−z)/k      −(c−1)   (zc−s)/k   |
+
+**Limits.** Cw → 0 gives GJ/L (the member of 1.1). GJ → 0 gives the Euler
+beam matrix with E·Cw for EI: the torsion equation is the equation of a beam
+under tension, EI·v⁗ − N·v″ = q with EI = E·Cw, N = GJ, v = φ, M = B, Q = T.
+Warping free at both ends, ψ condensed: exactly GJ/L. Warping fixed at one end
+or at both: GJ_eff/L with J_eff = J/(1 − f), f = tanh(z)/z or
+tanh(z/2)/(z/2).
+
+**Evaluation.** The plain closed form loses digits for short members (the
+numerators and D are differences of nearly equal numbers: relative error 2e-7
+at z = 0.01) and overflows near z = 710. `torsion.stiffness` therefore uses,
+below z = 3, the series of the four numerators and of D, each a sum of
+positive terms (e.g. D = Σ z²ⁿ(2n − 2)/(2n)!), and above it the same closed
+form with numerator and denominator multiplied by 2e⁻ᶻ, so that only
+q = e⁻ᶻ ≤ 0.05 appears. Both are exact; measured against a 60-digit
+evaluation the largest relative error of an entry is 8e-16 for
+1e-7 ≤ z ≤ 1e6.
+
+### 18.4 Loads on the member, fixed-end actions
+
+Loads: concentrated torque M at x = a (T drops by M across a; φ, ψ, B are
+continuous) and line torque m(x), linear between two points (load type
+`memberTorque`, or the member-axis component of a concentrated member moment).
+The fixed-end actions f are the end actions of the member with
+φ = ψ = 0 at both ends; `F = K d + f`.
+
+They, and the state along the member (18.5), are evaluated in one of two
+representations of the solution. Neither contains a difference that loses
+digits as z → 0 or a term that grows with z.
+
+*Short members, z ≤ 2.* The solution is carried from one end with the
+functions C_j(h) = hʲ Σₙ (kh)²ⁿ/(2n + j)! (j = 0…5; C₀ = cosh kh,
+C₁ = sinh(kh)/k, C₂ = (cosh kh − 1)/k², … — positive series, which for k → 0
+are the powers hʲ/j! of the Euler beam). For the state (φ₀, ψ₀, B₀, T₀) just
+before x = 0, at distance h:
+
+    φ  = φ₀ + ψ₀ C₁ + (B₀ C₂ − T₀ C₃)/E·Cw
+    ψ  = ψ₀ C₀ + (B₀ C₁ − T₀ C₂)/E·Cw
+    B  = GJ ψ₀ C₁ + B₀ C₀ − T₀ C₁
+    T_w = −GJ ψ₀ C₀ − k² B₀ C₁ + T₀ C₀
+
+(obtained from ψ″ − k²ψ = −T₀/E·Cw with the two initial values). A
+concentrated torque M at a adds the T₀ terms with −M and h = x − a. A line
+torque is the integral of concentrated torques over its loaded length before
+the station: with ℓ that length, g ≥ 0 the distance from its section nearest
+the station to the station, and the intensity m_n at that section and m_f at
+its far end, the kernels C_j (j = 3, 2, 1, 0 for φ·E·Cw, ψ·E·Cw, B, −T_w) are
+integrated in closed form by expanding C_j(g + t) about g,
+
+    ∫₀^ℓ m(t) C_j(g + t) dt = Σₙ C_(j−n)(g) ℓⁿ⁺¹ (m_n + (n + 1) m_f)/(n + 2)!,
+
+where C_j′ = C_(j−1) continues below zero by C_(−2p) = k²ᵖ C₀ and
+C_(−2p+1) = k²ᵖ C₁ (two sums of positive terms). The total torque of the load
+is taken from its trapezoid. Writing a line torque that ends before the
+station as "the load from its start on minus the load from its end on" would
+subtract nearly equal numbers and lose digits as (distance / loaded length)²;
+that form is not used. The fixed-end actions follow from φ(L) = ψ(L) = 0, two
+equations for (B₀, T₀).
+
+*Other members, z > 2.* The two combinations
+
+    r₊ = B + (GJ ψ − T)/k,        r₋ = B − (GJ ψ − T)/k
+
+obey r₊′ = +k r₊ + m/k and r₋′ = −k r₋ − m/k (from B′ = GJψ − T and
+ψ′ = B/E·Cw); a concentrated torque M makes r₊ jump by +M/k and r₋ by −M/k.
+r₋ decays in the direction of x and r₊ against it, so r₋ is carried forward
+from end i and r₊ backward from end j:
+
+    r₋(x) = r₋(0) e^(−kx) − (1/k) ∫₀ˣ e^(−k(x−s)) dM(s)
+    r₊(x) = r₊(L) e^(−k(L−x)) − (1/k) ∫ₓᴸ e^(−k(s−x)) dM(s)
+
+(dM = the loads, concentrated and distributed; the integrals of a linear
+intensity against the decaying exponential are closed forms). T(x) follows
+from statics. With ψ = 0 at both ends, r₋(0) = B_i + T_i/k, r₊(L) = B_j − T_j/k,
+T_j = T_i − ΣM, and the condition φ(L) − φ(0) = 0 in the form
+∫₀ᴸ T dx + B_j − B_i = 0 (the integral of GJψ = T + B′), the three unknowns
+T_i, B_i, B_j follow in closed form.
+
+*Verified:* `tests/test_torsion_member.py` (60-digit stiffness; fixed-end
+actions and state against a multi-point boundary-value solver and, where
+`mpmath` is installed, against a 140-digit piecewise solution: fixed-end
+actions 4e-15, state 1e-13 for 1e-7 ≤ z ≤ 1e6); line torques over a loaded
+length down to 3e-9·L against exact rational arithmetic in the beam limit and
+against the integral of concentrated torques
+(`test_short_partial_load_on_the_beam_limit_against_exact_arithmetic`,
+`test_short_partial_load_is_the_integral_of_concentrated_torques`).
+
+### 18.5 State along the member (stations)
+
+For end displacements d and end actions F = K d + f the values at a station
+come from the same two representations, never from sub-elements between
+stations (the engine places stations as close as 5.7e-17·L to a member end,
+where a sub-element has a stiffness of order E·Cw/h³ and the recovered torque
+is rounding noise many orders of magnitude larger than the torque):
+
+* z ≤ 2: the state is carried from the **nearer** end (from end j through the
+  mirrored member: x → L − x keeps φ, B and the loads and reverses ψ, T_sv,
+  T_w, T). The homogeneous solutions grow by at most e^(z/2) ≤ e.
+* z > 2: B = (r₊ + r₋)/2, T_w = −k(r₊ − r₋)/2, T from statics,
+  T_sv = T − T_w, ψ = T_sv/GJ, and the twist from the nearer end by
+  GJ(φ(x) − φ_i) = ∫₀ˣ T ds + B(x) − B_i.
+
+Whether a concentrated torque lies before or after a station is decided once,
+from the original coordinates, for both directions. At x = 0 (side −1) and
+x = L (side +1) the end values are returned as they are, so that the station
+values there are minus the end actions at i and the end actions at j, as for
+every other resultant (5.3).
+
+### 18.6 Element: end conditions, twist releases, assembly
+
+Per member end the warping condition is one of
+
+* **free**: B = 0. ψ at that end is an unknown of the member alone and is
+  condensed inside it;
+* **fixed**: ψ = 0. The end carries a bimoment;
+* **continuous**: ψ is shared with one other member end (18.7): one extra
+  global degree of freedom, numbered after the 6·n nodal ones.
+
+A twist release or twist spring (stiffness k_s, 0 for a release) acts on φ
+only: it is a spring between the node-side twist and the beam-side twist. The
+unknowns inside the member are u = (beam-side twist behind a spring, ψ at a
+free end); with A = K_uu + D (D = the spring stiffnesses on the diagonal, 0
+for ψ)
+
+    q_u = A⁻¹ (D φ_node − K_ur q_r − f_u),
+    torque through a spring = D A⁻¹ (K_uu φ_node + K_ur q_r + f_u),
+
+which is the static condensation written so that no two nearly equal numbers
+are subtracted for any k_s in [0, ∞) (compare section 2). A is singular exactly
+when both twists are released: refused as a member-level mechanism, as before.
+A flexural release says nothing about warping.
+
+The condensed block replaces rows and columns 3 and 9 (the two twists) of the
+12×12 local matrix of 1.4; nothing else changes, because torsion is uncoupled.
+**A member with both ends free keeps the block GJ/L of 1.4 itself** (the
+condensed warping member is exactly GJ/L): without a torque inside it, all its
+results are those of uniform torsion bit for bit; with a torque inside it,
+only its fixed-end torques and its torsion along the member come from 18.4 and
+18.5. Rigid offsets, rigid links and diaphragms do not act on ψ (the twist
+about local x is `R[0]·θ_node` whatever the offset).
+
+*Verified:* `test_condensed_limits`, `test_twist_spring_in_series_with_the_warping_member`,
+`test_all_ends_free_is_bit_identical_to_uniform`,
+`test_member_with_an_unshared_fixed_end_is_a_member_with_j_eff`.
+
+### 18.7 Joint rule (`warping.resolve`)
+
+Compatibility of the warping displacement u = −ω ψ defines the transmission of
+warping only between two collinear members of the same section: there the two
+cross-sections coincide point by point and u must be the same, so ψ is common
+and the bimoments balance. For any other joint (a beam framing into a column,
+members at an angle, a change of section) the transmission depends on the
+connection detail — stiffeners, end plates, the web panel — which the model
+does not hold. The rule is therefore:
+
+* per member end `"auto"` (default), `"free"` or `"fixed"`; a stated `"free"`
+  or `"fixed"` is taken as it is;
+* `"auto"` is **continuous** with the one other `"auto"` member end at the
+  same node that has the same section and material (the same ids), lies on the same axis
+  (the two members leave the node in opposite directions), has the same web
+  plane (local y parallel or antiparallel: roll equal modulo 180°), no rigid
+  offset at the joined end and a rigidly connected twist there — and only if
+  that end has no second such partner (three collinear ends: all free);
+* otherwise an `"auto"` end is **fixed** when the support at the node states
+  `warping: "fixed"`, else **free**. A warping-fixed support also fixes two
+  ends that would be continuous through it. The support condition is
+  independent of the six support DOFs.
+
+Sign of the shared degree of freedom: for a member whose local x is reversed,
+both the twist about local x and the derivative d/dx change sign, so
+ψ = dθx/dx is the same number in both members; with the web plane reversed
+(local y → −y, z → −z) ω = y·z is unchanged. The shared ψ therefore enters
+both members with the factor +1 in every case; for opposite local x the
+bimoments B of the two members at the joint have opposite signs (their end
+actions always sum to zero).
+
+"Free" elsewhere invents no restraint, and a member cut in two by the user
+gives the answer of the uncut member. The results list the resolved condition
+of every member end, its partner and where it comes from.
+
+*Verified:* `test_joint_rule_cases`,
+`test_member_cut_in_collinear_pieces_gives_the_same_answer`,
+`test_reversed_member_and_roll_do_not_change_the_physics`.
+
+### 18.8 System, diagnosis, invariants
+
+The shared rates of twist are appended to the nodal displacement vector; they
+are never slaves of a constraint, never supported and never loaded (a
+warping-fixed end is eliminated in the member, not in the system). The
+factorisation, the mechanism diagnosis and the solve of sections 6 and 7 run on
+the extended system; in the diagnosis a rate of twist is weighted with the
+square of the model size (it is a rotation per length) and belongs to no node.
+Warping restraint adds no stiffness against a rigid twist, so the mechanisms
+are those of uniform torsion.
+
+Invariants (section 8) with warping members: the rigid-body check includes the
+bimoment rows (a rigid-body motion has ψ = 0); joint equilibrium includes the
+balance of the member end bimoments at every shared degree of freedom
+(relative to the largest bimoment, at least moment scale × model size); member
+equilibrium and compatibility use the closures of the torsion state carried
+from end i to x = L (torque, twist, and rate of twist × member length); work =
+strain energy runs over all degrees of freedom. The superposition check also
+compares the station bimoments and rates of twist.
+
+Round-off floors (as for the force quantities of section 8). The twist
+closures of a warping member are judged against the largest rotation of the
+model or, when that is smaller, against ROUND_OFF/tolerance × the sum of the
+absolute values of the terms the closure is summed from
+(`TorsionState.closure_scale`): a torque applied at a member end whose twist is
+held leaves the member unstrained, and its closure is then nothing but the
+rounding error of those terms. In the superposition check a rate of twist is
+measured with the floor "moment scale of the member / GJ" (it is a torque
+divided by GJ), a bimoment with "moment scale × member length": in a warping
+member without torsion both are rounding errors.
+*Verified:* `test_torque_at_or_next_to_a_held_end_is_not_refused`,
+`tests/test_verify_warping.py::test_tier_d_superposition_on_a_warping_model_with_a_combination_factor_other_than_one`.
+
+### 18.9 Second order, buckling, stiffness reduction
+
+Torsion stays first order and uncoupled in member axes, exactly as in 10.5:
+the pieces of a subdivided member carry the warping member of 18.3 with ψ
+continuous at their internal joints (a chain of exact members is the exact
+member), the original ends keep their resolved condition. A member with both
+ends free and no torque inside keeps the uniform torsion bar in every piece,
+so that such a model is analysed exactly as with `"uniform"`.
+
+**Not included**, with either torsion theory: the term of the axial force in
+the torsion equation (N r₀² φ″), the coupling of bending moment and twist, and
+therefore torsional, flexural-torsional and lateral-torsional buckling, in the
+second-order analysis and in the buckling analysis. The torsional results of a
+second-order combination are first-order torsion for the second-order joint
+rotations.
+
+**Stiffness reduction:** E·Cw takes the factor 0.80 together with GJ, and not
+τ_b. AISC 360-22 C2.3(a) (p. 16.1-30) applies 0.80 to all stiffnesses
+considered to contribute to the stability of the structure and permits it for
+all stiffnesses; τ_b is defined in C2.3(b) for the flexural stiffnesses. The
+User Note of Appendix 1, 1.2.2b (p. 16.1-197) names the torsional properties GJ
+and E·Cw among the properties to reduce, and the Commentary to Appendix 1
+states the 0.8 factor for J and Cw. (That User Note also mentions, as "one
+practical method", reducing E and G by 0.8τ_b, which would put τ_b on the
+torsional stiffnesses as well; the engine keeps for E·Cw the rule it already
+applies to GJ: 0.80, no τ_b.) With both factors equal, k² = GJ/E·Cw is
+unchanged: the distribution of T_sv, T_w and B along a member with given end
+torques does not change, the twists are divided by 0.80.
+
+*Verified:* `tests/test_warping_second_order.py`.

@@ -310,12 +310,40 @@ class _Semantics:
                              "Give `type` or set at least one DOF to \"fixed\" or a spring.", WARNING)
                 else:
                     restrained = True
+            with self.guard():
+                if "warping" in s and not self.warping_on():
+                    self.add("warping.option-off", p + "/warping",
+                             f"support {nid!r} states a warping condition, but analysis.torsion is not \"warping\"",
+                             "Set analysis.torsion to \"warping\", or remove `warping`: with uniform torsion no "
+                             "support restrains warping.")
+                elif s.get("warping") == "fixed" and not any(
+                        isinstance(m, dict) and nid in (m.get("i"), m.get("j")) and self.can_warp(m)[0]
+                        for m in self.table("members").values()):
+                    self.add("warping.support-unused", p + "/warping",
+                             f"support {nid!r} fixes warping, but no member that can warp ends at this node",
+                             "Warping is restrained only for doubly symmetric I-shapes and `properties` sections "
+                             "with Cw > 0 (frame members).", WARNING)
         raw = self.d.get("supports", {})
         if isinstance(raw, dict) and not restrained and all(isinstance(v, dict) for v in raw.values()):
             self.add("support.none", "/supports" if "supports" in self.d else "",
                      "the structure has no support: no DOF of any node is fixed or on a spring",
                      "Add `supports` (keyed by node id), e.g. {\"N1\": {\"type\": \"fixed\"}}; an unsupported "
                      "structure is a mechanism.")
+
+    def warping_on(self) -> bool:
+        return self.table("analysis").get("torsion", D.ANALYSIS["torsion"]) == "warping"
+
+    def can_warp(self, m: dict) -> tuple[bool, str]:
+        """(True, "") when the member's torsion can include warping, else (False, why)."""
+        if m.get("type", "frame") != "frame":
+            return False, f"a member of type {m.get('type')} transmits no torque"
+        sec = self.table("sections").get(m.get("section"))
+        if not isinstance(sec, dict):
+            return False, "its section is not defined"
+        try:
+            return sections.warping_capability(sec.get("type"), sec, lambda name: shapes.lookup(name, "in"))
+        except shapes.ShapesDatabaseError:
+            return True, ""                       # the section itself is reported; do not add a second problem
 
     def support_dofs(self, s: dict) -> dict:
         """DOF name -> "fixed" | "free" | {"spring": k} with the shorthand expanded."""
@@ -376,6 +404,23 @@ class _Semantics:
                              "Truss-type members are pin-ended by definition; remove `releases` or use type frame.")
                 elif mtype == "frame":
                     self.release_mechanisms(mid, rel, p)
+            with self.guard():
+                if "warping" in m:
+                    if not self.warping_on():
+                        self.add("warping.option-off", p + "/warping",
+                                 f"member {mid!r} states warping conditions, but analysis.torsion is not "
+                                 "\"warping\"", "Set analysis.torsion to \"warping\", or remove `warping`: with "
+                                 "uniform torsion every member end is free to warp.")
+                    else:
+                        able, why = self.can_warp(m)
+                        for end in ("i", "j"):
+                            v = (m.get("warping") or {}).get(end, "auto")
+                            if v != "auto" and not able:
+                                self.add("warping.section", f"{p}/warping/{end}",
+                                         f"member {mid!r} states warping \"{v}\" at end {end}, but its torsion "
+                                         f"has no warping part: {why}",
+                                         "Remove the entry (the member keeps uniform torsion), or use a doubly "
+                                         "symmetric I-shape or a `properties` section with Cw > 0.")
             if not ok or not all(isinstance(m.get(e), str) and m[e] in self.node_ok for e in ("i", "j")):
                 continue
             with self.guard():
@@ -523,7 +568,7 @@ class _Semantics:
                              f"imposed displacement {dof} at node {ld.get('node')!r} needs that DOF to be "
                              "\"fixed\" at a support", "Add a support with this DOF fixed (springs and free DOFs "
                              "cannot take an imposed displacement).")
-        if t in ("memberPoint", "memberDistributed"):
+        if t in ("memberPoint", "memberDistributed", "memberTorque"):
             mid = ld.get("member")
             if isinstance(mid, str) and mid not in members:
                 self.add("ref.unknown-member", p + "/member", f"load refers to unknown member {mid!r}",
@@ -534,6 +579,12 @@ class _Semantics:
             lim = L if absolute else 1.0
             what = "the flexible member length" if absolute else "1 (positions are relative)"
             names = ("position",) if t == "memberPoint" else ("start", "end")
+            if t == "memberTorque" and isinstance(members.get(mid), dict) \
+                    and members[mid].get("type", "frame") in TRUSS_TYPES:
+                self.add("load.torque-on-truss", p + "/member",
+                         f"a distributed torque on the {members[mid].get('type')} member {mid!r} cannot be carried: "
+                         "a truss-type member has no torsional end connection",
+                         "Apply the torque to a frame member.")
             if lim is not None:
                 for name in names:
                     if name in ld and ld[name] > lim * (1 + 1e-12):
@@ -541,13 +592,13 @@ class _Semantics:
                                  f"{name} = {ld[name]:g} is beyond {what}" + (f" = {lim:g}" if absolute else ""),
                                  "Positions run from 0 at end i to the member length (absolute) or 1 (relative); "
                                  "check positionType.")
-            if t == "memberDistributed":
+            if t in ("memberDistributed", "memberTorque"):
                 end = ld.get("end", lim)
                 if end is not None and not ld.get("start", 0.0) < end:
                     self.add("load.position-range", p + ("/end" if "end" in ld else "/start"),
                              f"loaded length is empty: start = {ld.get('start', 0.0):g} is not before end = {end:g}",
                              "Give start < end.")
-                if ld.get("projected") and ld.get("direction") in ("x", "y", "z"):
+                if t == "memberDistributed" and ld.get("projected") and ld.get("direction") in ("x", "y", "z"):
                     self.add("load.projected-local", p + "/projected",
                              "projected = true is only meaningful for global directions (X, Y, Z)",
                              "Use a global direction, or remove `projected`.")
@@ -685,7 +736,39 @@ def _version_problems(data) -> list[Problem]:
                         f"(it reads {D.SUPPORTED_MAJOR}.0.0 to {D.SUPPORTED_MAJOR}.{D.SUPPORTED_MINOR}.x)",
                         "Convert the file to a supported version (docs/FORMAT_VERSIONING.md) or upgrade benchfea.",
                         ERROR, "version.unsupported")]
-    return []
+    return _feature_problems(data, minor)
+
+
+def _feature_problems(data, minor: int) -> list[Problem]:
+    """Fields of a later minor version in a file that declares an earlier one (the file would mean
+    something else to an engine of its declared version, which refuses unknown properties)."""
+    since = D.ADDED_IN_MINOR
+    found = []
+
+    def table(name):
+        t = data.get(name)
+        return t if isinstance(t, dict) else {}
+
+    if "torsion" in table("analysis"):
+        found.append(("/analysis/torsion", "analysis.torsion", since["analysis.torsion"]))
+    for mid, m in table("members").items():
+        if isinstance(m, dict) and "warping" in m:
+            found.append((pointer("members", mid, "warping"), "member warping conditions", since["member.warping"]))
+    for nid, sp in table("supports").items():
+        if isinstance(sp, dict) and "warping" in sp:
+            found.append((pointer("supports", nid, "warping"), "support warping", since["support.warping"]))
+    for cid, case in table("loadCases").items():
+        loads = case.get("loads") if isinstance(case, dict) else None
+        for k, ld in enumerate(loads if isinstance(loads, list) else ()):
+            if isinstance(ld, dict) and ld.get("type") == "memberTorque":
+                found.append((f"{pointer('loadCases', cid)}/loads/{k}", "the memberTorque load",
+                              since["load.memberTorque"]))
+    v = data.get("formatVersion")
+    return [Problem(path, f"{what} needs format {D.SUPPORTED_MAJOR}.{need}, but the file declares "
+                          f"formatVersion {v}", f"Set formatVersion to \"{D.SUPPORTED_MAJOR}.{need}.0\" "
+                          "(docs/FORMAT_VERSIONING.md): a file must declare the version whose fields it uses.",
+                    ERROR, "version.feature")
+            for path, what, need in found if minor < need]
 
 
 def validate(source) -> list[Problem]:

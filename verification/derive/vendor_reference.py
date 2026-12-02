@@ -11,6 +11,8 @@ share no code with ``benchfea.solve``:
 * Euler load of a pin-ended column: smallest root of the characteristic equation sin(kL) = 0 of
   EI v'''' + P v'' = 0 with v = v'' = 0 at both ends (general solution v = A sin kx + B cos kx + C x + D;
   the end conditions give B = D = 0, C = 0, A sin kL = 0), found numerically;
+* a bar in torsion with restrained warping: the four-state torsion line of the same oracle
+  (``benchfea.oracle.TorsionLine``: twist, rate of twist, bimoment, torque);
 * plane frames and trusses: ``PlaneFrame`` below, a direct stiffness program written for this purpose
   (closed-form 6 x 6 Euler-Bernoulli member matrix with axial deformation, no shear deformation; uniform
   member loads through fixed-end forces; moment releases by static condensation; prescribed support
@@ -32,7 +34,7 @@ from scipy.optimize import brentq
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
-from benchfea.oracle import Bar, Beam  # noqa: E402
+from benchfea.oracle import Bar, Beam, TorsionLine  # noqa: E402
 
 
 # =========================================================================================== plane
@@ -501,6 +503,30 @@ def ansys_vm217():
     f.member("b1", "n2", "m", E * A, E * 101500.0).member("b2", "m", "n3", E * A, E * 101500.0)
     f.uniform("b1", gy=-500.0).uniform("b2", gy=-500.0).support("n1", "xyr").support("n4", "xyr")
     return f.solve()
+
+
+@case
+def ansys_vm222():
+    """Bar of 1000 mm, G J = 3.515734e7 N mm^2, E Cw = 7.031467e12 N mm^4 (both stated as rigidities), uniform
+    torque 1 N mm / mm.  The page's text does not settle the end conditions (see the problem's diagnosis), so
+    the midspan twist is computed for every reading:
+    "fixed-fixed": twist and warping held at both ends;  "held-free": twist held at both ends, warping free;
+    "cantilever": twist and warping held at one end, the other end free (midspan and end twist).
+    "fixed-fixed, Cw as printed": as the first, with E Cw = E x Cw from the page's E and its three-figure Cw."""
+    L, GJ, EC, m = 1000.0, 3.515734e7, 7.031467e12, 1.0
+
+    def line(ec=EC):
+        return TorsionLine(L, GJ, ec).dist(0.0, L, m)
+    a = line().support(0.0).support(L).warping(0.0, "fixed").warping(L, "fixed").solve()
+    b = line().support(0.0).support(L).solve()
+    c = line().support(0.0).warping(0.0, "fixed").solve()
+    d = line(217396.3331684 * 0.323e8).support(0.0).support(L).warping(0.0, "fixed").warping(L, "fixed").solve()
+    return {"fixed-fixed": {"phi_mid": a.phi(L / 2), "psi_mid": a.psi(L / 2), "B_mid": a.B(L / 2), "B_0": a.B(0.0, +1),
+                            "T_0": a.T(0.0, +1), "Tsv_quarter": a.Tsv(L / 4), "phi_quarter": a.phi(L / 4),
+                            "R_0": a.reactions[0.0], "W_0": a.bimoment_reactions[0.0][+1]},
+            "held-free": {"phi_mid": b.phi(L / 2)},
+            "cantilever": {"phi_mid": c.phi(L / 2), "phi_end": c.phi(L)},
+            "fixed-fixed, Cw as printed": {"phi_mid": d.phi(L / 2)}}
 
 
 def main():

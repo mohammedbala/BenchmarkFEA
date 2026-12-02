@@ -1,0 +1,267 @@
+{
+ "id": "warping-cantilever-free-ends",
+ "title": "Cantilever with warping free at both ends: uniform torsion",
+ "tier": "A",
+ "source": {
+  "work": "derived here (no publication): benchfea.oracle direct integration of the member equations / numerically solved characteristic equation",
+  "edition": "",
+  "location": "verification/derive/derive_problems.py, problem 'warping-cantilever-free-ends'",
+  "pages": "",
+  "notes": "regenerate with: python3 verification/derive/derive_problems.py"
+ },
+ "basis": "derived-here",
+ "analysis": "Warping torsion (analysis.torsion = 'warping'), first order. One member of 4 m along X, G J = 38.46 kN m^2, E Cw = 80 kN m^4 (k L = 2.77). Twist held at a, warping free at both ends (the default), torque 5 kN m at b. The bimoment is zero and the rate of twist is T / GJ everywhere.",
+ "targets": [
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "rx",
+   "relative": 0.0,
+   "side": "left",
+   "value": 0.0,
+   "unit": "rad",
+   "tolerance": {
+    "abs": 1e-09
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "psi",
+   "relative": 0.0,
+   "side": "left",
+   "value": 0.13,
+   "unit": "rad/m",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "B",
+   "relative": 0.0,
+   "side": "left",
+   "value": 0.0,
+   "unit": "kN m^2",
+   "tolerance": {
+    "abs": 1e-09
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "T",
+   "relative": 0.0,
+   "side": "left",
+   "value": 5.0,
+   "unit": "kN m",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "Tsv",
+   "relative": 0.0,
+   "side": "left",
+   "value": 5.0,
+   "unit": "kN m",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "Tw",
+   "relative": 0.0,
+   "side": "left",
+   "value": 0.0,
+   "unit": "kN m",
+   "tolerance": {
+    "abs": 1e-09
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "rx",
+   "relative": 0.5,
+   "side": "left",
+   "value": 0.25999999999999995,
+   "unit": "rad",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "psi",
+   "relative": 0.5,
+   "side": "left",
+   "value": 0.13,
+   "unit": "rad/m",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "B",
+   "relative": 0.5,
+   "side": "left",
+   "value": 0.0,
+   "unit": "kN m^2",
+   "tolerance": {
+    "abs": 1e-09
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "T",
+   "relative": 0.5,
+   "side": "left",
+   "value": 5.0,
+   "unit": "kN m",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "Tsv",
+   "relative": 0.5,
+   "side": "left",
+   "value": 5.0,
+   "unit": "kN m",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "Tw",
+   "relative": 0.5,
+   "side": "left",
+   "value": 0.0,
+   "unit": "kN m",
+   "tolerance": {
+    "abs": 1e-09
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "rx",
+   "relative": 1.0,
+   "side": "left",
+   "value": 0.5199999999999999,
+   "unit": "rad",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "psi",
+   "relative": 1.0,
+   "side": "left",
+   "value": 0.13,
+   "unit": "rad/m",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "B",
+   "relative": 1.0,
+   "side": "left",
+   "value": 0.0,
+   "unit": "kN m^2",
+   "tolerance": {
+    "abs": 1e-09
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "T",
+   "relative": 1.0,
+   "side": "left",
+   "value": 5.0,
+   "unit": "kN m",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "Tsv",
+   "relative": 1.0,
+   "side": "left",
+   "value": 5.0,
+   "unit": "kN m",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "Tw",
+   "relative": 1.0,
+   "side": "left",
+   "value": 0.0,
+   "unit": "kN m",
+   "tolerance": {
+    "abs": 1e-09
+   }
+  },
+  {
+   "path": "/combinations/C/displacements/b/rx",
+   "value": 0.5199999999999999,
+   "unit": "rad",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  },
+  {
+   "path": "/combinations/C/reactions/a/Mx",
+   "value": -5.0,
+   "unit": "kN m",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  }
+ ],
+ "status": "active"
+}

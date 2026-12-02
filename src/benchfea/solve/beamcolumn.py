@@ -26,7 +26,9 @@ Derivation: docs/THEORY.md section 10 (nothing is taken from a reference).  Summ
   resultants; end connections (releases, partial springs) are springs between the node side and the
   beam side of an end DOF and are condensed exactly; rigid end offsets add the exact linear
   kinematics plus the second-order work of the axial end force on the rotating rigid arm.
-* Axial and torsional behaviour stay first order (uniform bar, uniform St. Venant torsion).
+* Axial and torsional behaviour stay first order (uniform bar; uniform St. Venant torsion, or with
+  ``analysis.torsion = "warping"`` the exact warping member of ``warping.TorsionLink``, whose E Cw takes
+  the same stiffness-reduction factor as G J).  The axial force does not enter the torsion equation.
 
 Not included (limits): the effect of bending moments, shears and torque on the stiffness (so
 lateral-torsional and torsional / flexural-torsional buckling are not captured), bowing (shortening
@@ -42,7 +44,7 @@ from scipy.linalg import eigvalsh
 
 from ..model import RIGID
 from .beam import SpanLoads
-from .element import TRUSS_TYPES, MemberRecovery, rigid_transfer, section_flex
+from .element import TRUSS_TYPES, MemberRecovery, rigid_transfer, section_flex, torsion_coupling, torsion_link
 
 __all__ = ["BeamColumn", "PieceRecovery", "axial_state", "consistent_geometric_stiffness", "STABLE_TOL"]
 
@@ -179,6 +181,19 @@ def _piece_loads(loads: SpanLoads | None, length: float):
     return (wa, ws), p_i, p_j
 
 
+def _piece_torque(loads: SpanLoads | None) -> tuple[float, float]:
+    """(ta, ts): distributed torque ta + ts x about local +x over the whole piece."""
+    ta = ts = 0.0
+    if loads:
+        for x1, x2, m1, m2 in loads.torques:
+            if x2 <= x1:
+                continue
+            slope = (float(m2) - float(m1)) / (x2 - x1)
+            ta += float(m1) - slope * x1
+            ts += slope
+    return ta, ts
+
+
 @dataclass
 class PieceRecovery(MemberRecovery):
     n_start: float = 0.0              # axial force just inside the start (from the end forces of THIS solution)
@@ -213,10 +228,36 @@ class BeamColumn:
     stable: bool                      # False: the piece itself has buckled between its end connections
     parts: dict = field(repr=False, default_factory=dict)
     active: bool = True
+    torque: tuple = (0.0, 0.0)        # (ta, ts): distributed torque ta + ts x on the piece
+    torsion: object = None            # warping.TorsionLink: the torsion of the piece with warping
+    wdofs: np.ndarray = field(default_factory=lambda: np.zeros(0, int))     # as element.MemberElement
+    k_coupling: np.ndarray | None = None
+    f_warp: np.ndarray = field(default_factory=lambda: np.zeros(0))         # fixed-end bimoments at wdofs
 
     @property
     def is_truss(self) -> bool:
         return self.type in TRUSS_TYPES
+
+    @property
+    def xdofs(self) -> np.ndarray:
+        return self.dofs if not len(self.wdofs) else np.concatenate([self.dofs, self.wdofs])
+
+    @property
+    def k_assembled(self) -> np.ndarray:
+        if not len(self.wdofs):
+            return self.k_global
+        k = self.k_coupling.copy()
+        k[:12, :12] = self.k_global
+        return k
+
+    def _torque_member(self):
+        """The warping member of the piece with its torque loads (end torques on the beam side)."""
+        (_, _), p_i, p_j = self.loads
+        ta, ts = self.torque
+        h = self.length
+        return self.torsion.member(SpanLoads(
+            points=tuple((x, p) for x, p in ((0.0, p_i), (h, p_j)) if p[3] != 0.0),
+            torques=((0.0, h, ta, ta + ts * h),) if (ta != 0.0 or ts != 0.0) else ()))
 
     @property
     def k_end_i(self) -> tuple:
@@ -231,9 +272,10 @@ class BeamColumn:
     # ------------------------------------------------------------------ build
     @classmethod
     def build(cls, model, member, loads: SpanLoads | None = None, n_start: float = 0.0, factors=None,
-              axial: tuple | None = None) -> "BeamColumn":
+              axial: tuple | None = None, warp=None) -> "BeamColumn":
         """``n_start`` = axial force just inside the start (the force along the piece then follows from
-        the axial loads on it); ``axial`` overrides the whole axial state (n0, na, ns, n_i, n_j)."""
+        the axial loads on it); ``axial`` overrides the whole axial state (n0, na, ns, n_i, n_j);
+        ``warp`` = resolved warping conditions of the piece (``WarpingMap.spec``) or None."""
         h = float(member.length)
         truss = member.type in TRUSS_TYPES
         flex = section_flex(model, member, model.analysis.shear_deformation, factors)
@@ -244,11 +286,23 @@ class BeamColumn:
         if truss:
             kk[[3, 9]] = RIGID                              # no torsional stiffness at all (set to zero below)
         (wa, ws), p_i, p_j = pl
+        ta, ts = _piece_torque(loads)
+        link = None
+        kc = kk                                             # connection stiffnesses that are condensed below
+        if warp is not None and not truss:
+            link = torsion_link(model, member, flex, factors, warp, member.k_end_i, member.k_end_j)
+            kc = kk.copy()
+            kc[[3, 9]] = RIGID                              # the twist connections are inside the link
         Kb, f0 = np.zeros((12, 12)), np.zeros(12)
         ea = 1.0 / (flex.axial * h)
         Kb[np.ix_([0, 6], [0, 6])] = ea * np.array([[1.0, -1.0], [-1.0, 1.0]])
-        if not truss:
+        if link is not None:
+            pass                                            # torsion block and fixed-end torques: set after the condensation
+        elif not truss:
             Kb[np.ix_([3, 9], [3, 9])] = np.array([[1.0, -1.0], [-1.0, 1.0]]) / (flex.torsion * h)
+            if ta != 0.0 or ts != 0.0:                      # uniform torsion bar with both twists held
+                f0[3] = -(ta * h / 2.0 + ts * h * h / 6.0)
+                f0[9] = -(ta * h / 2.0 + ts * h * h / 3.0)
         else:
             # A truss-type member transmits no torque, so the twist of the INTERNAL nodes of a subdivided
             # truss-type member is not a degree of freedom of the theory: nothing can load it.  It is
@@ -284,11 +338,11 @@ class BeamColumn:
         f0[:6] -= p_i
         f0[6:] -= p_j
         # ---- end connections: springs between the node side and the beam side, condensed exactly
-        c = [a for a in range(12) if kk[a] != RIGID]
-        r = [a for a in range(12) if kk[a] == RIGID]
+        c = [a for a in range(12) if kc[a] != RIGID]
+        r = [a for a in range(12) if kc[a] == RIGID]
         K, f, S = Kb.copy(), f0.copy(), np.zeros((0, 0))
         if c:
-            D = kk[c]
+            D = kc[c]
             M = Kb[np.ix_(c, c)] + np.diag(D)
             dg = np.diag(M)
             if not (dg > 0.0).all():
@@ -316,21 +370,36 @@ class BeamColumn:
             rot[:3, :3] = Rm
             rot[3:, 3:] = Rm
             G[blk:blk + 6, blk:blk + 6] = rot @ rigid_transfer(off)
+        wdofs, k_coupling, f_warp = np.zeros(0, int), None, np.zeros(0)
+        if link is not None:
+            wdofs, k_coupling, block = torsion_coupling(link, G, model.n_dof, warp)
+            K[np.ix_([3, 9], [3, 9])] = block               # torsion is uncoupled from the other actions
         kg = G.T @ K @ G
         arm = (_arm(member.offset_i, -axial[3] * Rm[0]), _arm(member.offset_j, axial[4] * Rm[0]))
         kg[3:6, 3:6] += arm[0]
         kg[9:12, 9:12] += arm[1]
         dofs = np.concatenate([6 * model.nodes[member.i].index + np.arange(6),
                                6 * model.nodes[member.j].index + np.arange(6)])
-        parts = {"Kb": Kb, "f0": f0, "c": c, "r": r, "S": S, "planes": planes,
+        parts = {"Kb": Kb, "f0": f0, "c": c, "r": r, "S": S, "planes": planes, "kc": kc,
                  "offsets": (np.asarray(member.offset_i, float), np.asarray(member.offset_j, float))}
-        return cls(member.id, member.type, (member.i, member.j), dofs, h, flex, kk, tuple(axial), pl, Rm, G, K, f,
-                   kg, arm, stable, parts)
+        out = cls(member.id, member.type, (member.i, member.j), dofs, h, flex, kk, tuple(axial), pl, Rm, G, K, f,
+                  kg, arm, stable, parts, True, (ta, ts), link, wdofs, k_coupling, f_warp)
+        if link is not None:
+            fx = link.fixed_end(out._torque_member())
+            f[3], f[9] = fx[link.twist[0]], fx[link.twist[1]]
+            out.f_warp = fx[link.shared]
+        return out
 
     # ------------------------------------------------------------------ loads
     def equivalent_nodal_loads(self, loads=None) -> np.ndarray:
         """(12,) global forces on the two nodes that replace the loads of the piece."""
         return -self.G.T @ self.f_fixed
+
+    def equivalent_loads_x(self, loads=None) -> np.ndarray:
+        """(12 + nw,) global forces on ``xdofs`` that replace the loads of the piece."""
+        if not len(self.wdofs):
+            return self.equivalent_nodal_loads(loads)
+        return np.concatenate([-self.G.T @ self.f_fixed, -self.f_warp])
 
     # --------------------------------------------------------------- recovery
     def _ends(self, u_nodes: np.ndarray):
@@ -339,12 +408,13 @@ class BeamColumn:
         c, r, Kb, f0 = p["c"], p["r"], p["Kb"], p["f0"]
         ue = self.G @ u_nodes
         ub = ue.copy()
+        kc = p.get("kc", self.kk)
         if c:
-            D = self.kk[c]
+            D = kc[c]
             ub[c] = p["S"] @ (D * ue[c] - Kb[np.ix_(c, r)] @ ue[r] - f0[c])
         F = Kb @ ub + f0
         if c:
-            F[c] = self.kk[c] * (ue[c] - ub[c])            # force through the connection (exactly 0 for a release)
+            F[c] = kc[c] * (ue[c] - ub[c])                 # force through the connection (exactly 0 for a release)
         return ue, ub, F
 
     def _starts(self, ub, F):
@@ -353,17 +423,27 @@ class BeamColumn:
         zz = np.array([ub[2], -ub[4], F[4] + p_i[4], -F[2] - p_i[2]])
         return zy, zz
 
-    def recover(self, u_nodes: np.ndarray, stations=(), checks: bool = False) -> PieceRecovery:
-        """End forces and station values for the node displacements ``u_nodes`` (12, global);
-        ``stations`` = sequence of (x, side) in the piece's own x."""
+    def recover(self, u_nodes: np.ndarray, stations=(), checks: bool = False, u_warp=None) -> PieceRecovery:
+        """End forces and station values for the node displacements ``u_nodes`` (12, global) and the
+        shared rates of twist ``u_warp``; ``stations`` = sequence of (x, side) in the piece's own x."""
         (wa, ws), p_i, p_j = self.loads
         h = self.length
         py, pz = self.parts["planes"]["xy"], self.parts["planes"]["xz"]
         ue, ub, F = self._ends(u_nodes)
+        link, lrec = self.torsion, None
+        if link is not None:                                 # torsion through the warping member
+            e = np.zeros(len(link.ext))
+            e[link.twist[0]], e[link.twist[1]] = ue[3], ue[9]
+            if link.n_shared:
+                e[link.shared] = 0.0 if u_warp is None else np.asarray(u_warp, float)
+            lrec = link.recover(e, self._torque_member())
+            F[3], F[9] = lrec.external[link.twist[0]], lrec.external[link.twist[1]]
+            ub[3], ub[9] = lrec.d[0], lrec.d[2]
         zy0, zz0 = self._starts(ub, F)
         n0 = -F[0] - p_i[0]                                  # axial force just inside the start, from THIS solution
         T = -F[3] - p_i[3]
         gj = 0.0 if self.is_truss else self.flex.torsion
+        ta, ts = self.torque
 
         def axial(x):
             return n0 - wa[0] * x - ws[0] * x * x / 2.0
@@ -371,9 +451,14 @@ class BeamColumn:
         def inside(x):
             xi = min(max(x / h, 0.0), 1.0)
             zy, zz = py.state(zy0, xi), pz.state(zz0, xi)
-            s = np.array([axial(x), zy[3], zz[3], T, -zz[2], zy[2]])
+            if ta != 0.0 or ts != 0.0:                       # uniform torsion with a distributed torque
+                tx = T - ta * x - ts * x * x / 2.0
+                rx = ub[3] + (T * x - ta * x * x / 2.0 - ts * x ** 3 / 6.0) * gj
+            else:
+                tx, rx = T, ub[3] + T * x * gj
+            s = np.array([axial(x), zy[3], zz[3], tx, -zz[2], zy[2]])
             y = np.array([ub[0] + (n0 * x - wa[0] * x * x / 2.0 - ws[0] * x ** 3 / 6.0) * self.flex.axial,
-                          zy[0], zz[0], ub[3] + T * x * gj, -zz[1], zy[1]])
+                          zy[0], zz[0], rx, -zz[1], zy[1]])
             return s, y
 
         s1, y1 = inside(h)
@@ -403,6 +488,16 @@ class BeamColumn:
             closure[3] = 0.0                                 # a truss-type member has no twist of its own
         rec = PieceRecovery(F, np.array([x for x, _ in stations]), forces, disp, (s1 - p_j) - F[6:], closure,
                             n_start=float(n0), n_min=float(min(ends)), n_max=float(max(ends)), node_forces=node_forces)
+        if lrec is not None:
+            from ..results import TorsionResult
+            v = lrec.state.values([(min(max(float(x), 0.0), h), side) for x, side in stations])
+            forces[:, 3], disp[:, 3] = v["T"], v["phi"]
+            tc, pc, sc = lrec.state.closure()
+            rec.force_closure[3], rec.disp_closure[3], rec.psi_closure = tc, pc, sc
+            rec.twist_scale = lrec.state.closure_scale()
+            rec.torsion = TorsionResult(link.conditions, link.GJ, link.ECw, v["phi"], v["psi"], v["B"], v["Tsv"],
+                                        v["Tw"], np.array([lrec.actions[1], lrec.actions[3]]))
+            rec.warping_forces = lrec.external[link.shared]
         if checks:
             # moment equilibrium of the piece written on its deformed axis, with the integral of N v'
             # evaluated by quadrature of the recovered field (independent of the stiffness algebra)

@@ -1,0 +1,24 @@
+{
+  "formatVersion": "1.0.3",
+  "units": {"force": "kN", "length": "m"},
+  "conventions": {"verticalAxis": "Z"},
+  "nodes": {
+    "A": {"x": 0, "y": 0},
+    "B": {"x": 4, "y": 0}
+  },
+  "supports": {
+    "A": {"type": "fixed", "warping": "fixed"},
+    "B": {"type": "fixed"}
+  },
+  "materials": {"S": {"E": 2e8, "nu": 0.3}},
+  "sections": {"I": {"type": "I", "d": 0.3, "bf": 0.15, "tf": 0.01, "tw": 0.007}},
+  "members": {
+    "M1": {"i": "A", "j": "B", "section": "I", "material": "S", "warping": {"j": "free"}}
+  },
+  "loadCases": {"D": {"loads": [
+    {"type": "nodal", "node": "B", "Mx": 1.0},
+    {"type": "memberTorque", "member": "M1", "m1": 2.0}
+  ]}},
+  "combinations": {"C1": {"factors": {"D": 1.0}}},
+  "analysis": {"torsion": "warping", "unknownOption": 1}
+}

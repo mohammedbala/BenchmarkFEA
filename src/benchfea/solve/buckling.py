@@ -56,6 +56,7 @@ def _level(nl, combination, loads, state, slack, n: int, n_modes: int, previous=
     mesh = refine(model, n, unsplit=slack)
     rmodel = mesh.model
     rloads = split_loads(mesh, loads)
+    wm = mesh.warping = nl._piece_warping(mesh)              # torsion: first order; warping as in the static analysis
     empty = SpanLoads()
     owner = {pid: mid for mid, ids in mesh.pieces.items() for pid in ids}
     elems, kg, axial, factors = {}, {}, {}, {}
@@ -68,12 +69,12 @@ def _level(nl, combination, loads, state, slack, n: int, n_modes: int, previous=
         span = loads.member.get(mid, empty)
         for k, pid in enumerate(ids):
             pm = rmodel.members[pid]
-            elems[pid] = BeamColumn.build(rmodel, pm, None, 0.0, fct)
+            elems[pid] = BeamColumn.build(rmodel, pm, None, 0.0, fct, warp=wm.spec(pid))
             ns = _axial_after(span, n0, float(mesh.bounds[mid][k]))
             axial[pid] = axial_state(rloads.member.get(pid) or empty, ns, float(pm.length))
             factors[pid] = fct
             kg[pid] = consistent_geometric_stiffness(elems[pid], axial[pid])
-    st = Structure(rmodel, elems)
+    st = Structure(rmodel, elems, wm.n)
     KE = st.assemble()
     KE[np.diag_indices(st.n)] += st.spring
     st.factorize(KE)                                         # ModelUnstable if the elastic structure is a mechanism
@@ -102,12 +103,15 @@ def _level(nl, combination, loads, state, slack, n: int, n_modes: int, previous=
         for pid, ax in axial.items():
             pm = rmodel.members[pid]
             # equal pieces of one member (same axial force, length, connections) share their matrix
-            key = (owner[pid], ax, float(pm.length), pm.k_end_i, pm.k_end_j, pm.offset_i.any(), pm.offset_j.any())
+            spec = wm.spec(pid)
+            key = (owner[pid], ax, float(pm.length), pm.k_end_i, pm.k_end_j, None if spec is None else spec[:2],
+                   pm.offset_i.any(), pm.offset_j.any())
             if key not in cache or key[-1] or key[-2]:
-                piece = BeamColumn.build(rmodel, pm, None, 0.0, factors[pid], axial=tuple(lam * a for a in ax))
+                piece = BeamColumn.build(rmodel, pm, None, 0.0, factors[pid], axial=tuple(lam * a for a in ax),
+                                         warp=spec)
                 if not piece.stable:
                     return None
-                cache[key] = piece.k_global
+                cache[key] = piece.k_assembled if st.nw else piece.k_global
             mats[pid] = cache[key]
         K = st.assemble(mats)
         K[np.diag_indices(st.n)] += st.spring
@@ -185,8 +189,8 @@ def _polish(tangent, B: np.ndarray, lam0: float, phi0: np.ndarray, start: float 
     return (lam, phi) if change <= POLISH_ACCEPT else None
 
 
-def _normalise(u: np.ndarray) -> np.ndarray:
-    t = u.reshape(-1, 6)[:, :3].ravel()
+def _normalise(u: np.ndarray, n6: int | None = None) -> np.ndarray:
+    t = (u if n6 is None else u[:n6]).reshape(-1, 6)[:, :3].ravel()
     top = float(np.abs(t).max())
     if top == 0.0:
         return u
@@ -245,8 +249,9 @@ def buckling_analysis(nl, combination) -> BucklingResult:
         prev, n = level, n * 2
     mesh, elems = level["mesh"], level["elems"]
     nb = mesh.n_dof_base
-    pos = [_normalise(u) for u in level["pos_modes"]]
-    neg = [_normalise(u) for u in level["neg_modes"]]
+    n6 = level["st"].n6                                      # shared warping DOFs follow the nodal ones
+    pos = [_normalise(u, n6) for u in level["pos_modes"]]
+    neg = [_normalise(u, n6) for u in level["neg_modes"]]
     empty = SpanLoads()
     member_shapes = {}
     for mid, ids in mesh.pieces.items():
@@ -260,7 +265,8 @@ def buckling_analysis(nl, combination) -> BucklingResult:
             where = piece_stations(mesh.bounds[mid], stations)
             for k, pid in enumerate(ids):
                 e = elems[pid]
-                r = e.recover(u[e.dofs], [(x, side) for _, x, side in where[k]])
+                r = e.recover(u[e.dofs], [(x, side) for _, x, side in where[k]],
+                              **({"u_warp": u[e.wdofs]} if len(e.wdofs) else {}))
                 for row, (s, _, _) in enumerate(where[k]):
                     arr[q, s] = r.displacements[row, :3]
         member_shapes[mid] = arr

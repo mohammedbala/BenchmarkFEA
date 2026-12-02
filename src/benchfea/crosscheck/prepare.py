@@ -12,7 +12,7 @@
 * the degrees of freedom that benchfea leaves out of the solution and reports as zero (rotations of
   nodes joined only by truss-type members, free DOFs of nodes without members);
 * features no translator may guess (``issues``): notional loads, a "computed" tau_b, tension-/
-  compression-only members.
+  compression-only members, distributed torque loads, warping torsion that is not uniform torsion.
 
 Nothing here imports a foreign solver or ``benchfea.solve``.
 """
@@ -22,9 +22,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..model import (DOF_INDEX, MemberDistributedLoad, MemberPointLoad, Model, NodalLoad, SelfWeight,
-                     SupportDisplacement)
+from ..model import (DOF_INDEX, MemberDistributedLoad, MemberDistributedTorque, MemberPointLoad, Model, NodalLoad,
+                     SelfWeight, SupportDisplacement)
 from .fidelity import EXACT, UNSUPPORTED
+from .warping import torsion_is_uniform, warping_conditions
 
 TRUSS_TYPES = ("truss", "tensionOnly", "compressionOnly")
 
@@ -57,6 +58,10 @@ class PMember:
     k_j: tuple
     points: list = field(default_factory=list)     # (kind, vector(3) local, x)
     dists: list = field(default_factory=list)      # (w1(3), w2(3), x1, x2) local
+    torques: list = field(default_factory=list)    # (m1, m2, x1, x2): torque per length about local +x
+    ECw: float = 0.0                               # warping stiffness (with the reduction factor; no tau_b)
+    warping: tuple | None = None                   # resolved warping condition at (i, j) when the torsion of
+    #                                                the member can include warping (analysis.torsion = "warping")
 
     @property
     def truss(self) -> bool:
@@ -64,7 +69,12 @@ class PMember:
 
     @property
     def loaded(self) -> bool:
-        return bool(self.points or self.dists)
+        return bool(self.points or self.dists or self.torques)
+
+    @property
+    def torque_loaded(self) -> bool:
+        """A load about the member axis on the member itself (concentrated or distributed)."""
+        return bool(self.torques) or any(kind == "moment" and v[0] != 0.0 for kind, v, _ in self.points)
 
     @property
     def axially_loaded(self) -> bool:
@@ -155,6 +165,7 @@ def prepare(model: Model, combination_id: str, tau_b: dict | None = None,
             E * sec.Iy * tb, E * sec.Iz * tb, np.asarray(m.R, float), np.asarray(m.start, float),
             np.asarray(m.end, float), float(m.length), np.asarray(m.offset_i, float),
             np.asarray(m.offset_j, float), tuple(m.k_end_i), tuple(m.k_end_j))
+        members[mid].ECw = E * float(getattr(sec, "Cw", 0.0) or 0.0)
         if m.type in ("tensionOnly", "compressionOnly"):
             issues.append(("memberTypes." + m.type, UNSUPPORTED,
                            "one-way members need an activation loop that the translators do not implement"))
@@ -183,8 +194,43 @@ def prepare(model: Model, combination_id: str, tau_b: dict | None = None,
                 if ld.x2 > ld.x1:
                     members[ld.member].dists.append((fac * np.asarray(ld.w1, float), fac * np.asarray(ld.w2, float),
                                                      float(ld.x1), float(ld.x2)))
+            elif isinstance(ld, MemberDistributedTorque):
+                if ld.x2 > ld.x1:
+                    members[ld.member].torques.append((fac * float(ld.m1), fac * float(ld.m2), float(ld.x1),
+                                                       float(ld.x2)))
             else:                                   # pragma: no cover
                 raise TypeError(f"unknown load {ld!r}")
+    # ---- torque line loads: no translator has them (docs/CROSSCHECK.md 3.6)
+    with_torque = sorted(m.id for m in members.values() if m.torques)
+    if with_torque:
+        issues.append(("loads.memberTorque", UNSUPPORTED,
+                       "distributed torque on member(s) " + ", ".join(repr(x) for x in with_torque[:4])
+                       + (" ..." if len(with_torque) > 4 else "")
+                       + ": the translators do not translate this load"))
+    # ---- warping torsion: the foreign solvers have no warping degree of freedom.  A member with both
+    #      warping ends free and no torque load between its ends is exactly a St. Venant member, which they
+    #      represent; any other warping member is not representable (docs/CROSSCHECK.md 3.6)
+    if getattr(an, "torsion", "uniform") == "warping":
+        conds = warping_conditions(model)
+        blocked = []
+        for mid, m in members.items():
+            if (mid, "i") not in conds:
+                continue
+            m.warping = (conds[(mid, "i")][0], conds[(mid, "j")][0])
+            if not torsion_is_uniform(model, mid, conds, m.torque_loaded):
+                why = [f"end {e} {c}" for e, c in zip("ij", m.warping) if c != "free"]
+                if m.torque_loaded:
+                    why.append("torque load on the member")
+                blocked.append(f"{mid!r} ({', '.join(why)})")
+        if blocked:
+            issues.append(("warpingTorsion", UNSUPPORTED,
+                           "warping torsion with restrained or continuous warping, or with torque inside a member, "
+                           "has no counterpart in a solver without a warping degree of freedom: member(s) "
+                           + ", ".join(blocked[:4]) + (f" and {len(blocked) - 4} more" if len(blocked) > 4 else "")))
+        elif conds:
+            issues.append(("warpingTorsion", EXACT,
+                           "every member that could warp has both warping ends free and no torque load: its "
+                           "torsion is exactly uniform (St. Venant) torsion"))
     for m in members.values():
         if m.truss and any(kind == "moment" and abs(v[0]) > 0.0 for kind, v, _ in m.points):
             issues.append(("loads.memberPoint", UNSUPPORTED,

@@ -1,0 +1,147 @@
+{
+ "name": "mgz/ex-7-6-quarter-point-torque-st-venant",
+ "formatVersion": "1.1.0",
+ "units": {
+  "force": "kip",
+  "length": "in"
+ },
+ "conventions": {
+  "verticalAxis": "Z"
+ },
+ "nodes": {
+  "a": {
+   "x": 0.0,
+   "y": 0.0,
+   "z": 0.0
+  },
+  "b": {
+   "x": 136.0,
+   "y": 0.0,
+   "z": 0.0
+  },
+  "c": {
+   "x": 0.0,
+   "y": 100.0,
+   "z": 0.0
+  },
+  "d": {
+   "x": 136.0,
+   "y": 100.0,
+   "z": 0.0
+  }
+ },
+ "supports": {
+  "a": {
+   "dofs": {
+    "ux": "fixed",
+    "uy": "fixed",
+    "uz": "fixed",
+    "rx": "fixed",
+    "ry": "fixed",
+    "rz": "fixed"
+   }
+  },
+  "b": {
+   "dofs": {
+    "ux": "fixed",
+    "uy": "fixed",
+    "uz": "fixed",
+    "rx": "fixed",
+    "ry": "fixed",
+    "rz": "fixed"
+   }
+  },
+  "c": {
+   "dofs": {
+    "ux": "fixed",
+    "uy": "fixed",
+    "uz": "fixed",
+    "rx": "fixed",
+    "ry": "fixed",
+    "rz": "fixed"
+   }
+  },
+  "d": {
+   "dofs": {
+    "ux": "fixed",
+    "uy": "fixed",
+    "uz": "fixed",
+    "rx": "fixed",
+    "ry": "fixed",
+    "rz": "fixed"
+   }
+  }
+ },
+ "materials": {
+  "M": {
+   "E": 29000.0,
+   "nu": 0.3
+  }
+ },
+ "sections": {
+  "s": {
+   "type": "properties",
+   "A": 20.0,
+   "Iy": 100.0,
+   "Iz": 100.0,
+   "J": 3.02,
+   "Cw": 5380.0
+  }
+ },
+ "members": {
+  "free": {
+   "i": "a",
+   "j": "b",
+   "section": "s",
+   "material": "M",
+   "warping": {
+    "i": "free",
+    "j": "free"
+   }
+  },
+  "fixed": {
+   "i": "c",
+   "j": "d",
+   "section": "s",
+   "material": "M",
+   "warping": {
+    "i": "fixed",
+    "j": "fixed"
+   }
+  }
+ },
+ "loadCases": {
+  "L": {
+   "loads": [
+    {
+     "type": "memberPoint",
+     "member": "free",
+     "kind": "moment",
+     "direction": "x",
+     "position": 0.25,
+     "value": 100.0
+    },
+    {
+     "type": "memberPoint",
+     "member": "fixed",
+     "kind": "moment",
+     "direction": "x",
+     "position": 0.25,
+     "value": 100.0
+    }
+   ]
+  }
+ },
+ "combinations": {
+  "C": {
+   "factors": {
+    "L": 1.0
+   }
+  }
+ },
+ "analysis": {
+  "shearDeformation": false,
+  "resultStations": 5,
+  "torsion": "warping"
+ }
+}

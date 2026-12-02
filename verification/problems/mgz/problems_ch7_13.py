@@ -1,6 +1,7 @@
 """Problem definitions, chapters 4 (Ex. 4.14), 7, 8, 9, 12 and 13: member releases, shear deformation,
 elastic critical loads, second-order analysis, flexible connections, rigid offsets, substructured frames,
-symmetry examples, reanalysis.  Used by build_problems.py; see the notes at the top of that file.
+symmetry examples, reanalysis; chapter 7 (Ex. 7.4 to 7.6): torsion with restrained warping.  Used by
+build_problems.py; see the notes at the top of that file.
 """
 import math
 
@@ -576,3 +577,145 @@ def define(B):                                               # B = the build_pro
               {"m": frame("n1", "n2", "s", offsets={"axes": "global", "i": [400.0, 250.0, 0.0],
                                                      "j": [-300.0, -350.0, 0.0]})}, lcs, cbs),
         stiff_targets(cases, "n2"), basis="recomputed-from-published-statement")
+
+    # ------------------------------------------------------------------- Ex. 7.4 to 7.6: warping torsion
+    # Data printed on pp. 192-193: E = 29,000 ksi, nu = 0.3 (G = E / 2.6), L = 11 ft 4 in = 136 in;
+    # W8x67: J = 5.06 in^4, Cw = 1440 in^6; W14x68: J = 3.02, Cw = 5380; W24x68: J = 1.87, Cw = 9430.
+    Lw, Ew = 136.0, 29000.0
+    Gw = Ew / 2.6
+    shafts = {"W8x67": (5.06, 1440.0), "W14x68": (3.02, 5380.0), "W24x68": (1.87, 9430.0)}
+    WARP = ("Torsion with restrained warping (analysis.torsion = 'warping'; input format 1.1). The source prints only "
+            "J and Cw of the shapes; A, Iy, Iz are placeholders that do not enter the torsion of a straight member "
+            "(A = 20 in^2, I = 100 in^4). E = 29,000 ksi, nu = 0.3, so G = E / 2.6 as in the source's alpha. Members "
+            "along +X; the source's angle of twist is the member's rx, its rate of twist is psi, T_sv is G J psi. The "
+            "engine's member is the exact solution of the torsion equation with warping (docs/THEORY.md 18); the "
+            "source uses an approximate element (cubic twist; it says so on p. 191). ")
+
+    def wsec(shape):
+        return sec(20.0, 100.0, j=shafts[shape][0], Cw=shafts[shape][1])
+
+    def wmodel(name, nodes, supports, sections, members, lc, cb):
+        m = model(name, ("kip", "in"), "Z", nodes, supports, US, sections, members, lc, cb,
+                  analysis={"shearDeformation": False, "resultStations": 5, "torsion": "warping"})
+        m["formatVersion"] = "1.1.0"
+        return m
+
+    def wst(member, q, rel, side=None):
+        return station(member, q, rel=rel, side=side)
+
+    def wpath(member, end):
+        return {"path": f"/combinations/C/members/{member}/torsion/endBimoments/{end}"}
+
+    TW = "torque and twist about +x of the member, as in the source's figure"
+    # --- Example 7.4: W14x68 cantilever, twist and warping fixed at the left end, torque T at the free end
+    T74 = 100.0
+    J74, Cw74 = shafts["W14x68"]
+    f_tw, f_psi = T74 * Lw / (Gw * J74), T74 / (Gw * J74)
+    lc, cb = one_combo([nodal("b", Mx=T74)])
+    add("ex-7-4-shaft-warping-restrained", "Shaft fixed against twist and warping at one end, torque at the free end",
+        "Example 7.4", "pp. 191-192",
+        WARP + "W14x68, J = 3.02 in^4, Cw = 5380 in^6, L = 136 in (alpha = 2.6 Cw / (J L^2) = 0.250, printed). Left end: "
+        "twist and warping fixed; right end free; torque T at the right end. The source is non-dimensional in T; "
+        "numeric instance chosen here: T = 100 kip in. Targets as printed: end twist 0.515 T L / GJ, end rate of twist "
+        "0.727 T / GJ, bimoment at the fixed end -0.484 T L, the twist labels of the figure at L/4, L/2, 3L/4 "
+        "(0.050, 0.174, 0.335 T L / GJ) and the labels of T_sv / T (0.352, 0.591, 0.716, 0.727) and T_wr / T (0.648, "
+        "0.409, 0.284, 0.273) at L/4, L/2, 3L/4, L. The source also prints the torque reaction -T (statics; not a "
+        "target) and a flange moment 4.94 T and flange force 0.075 T derived from the bimoment with the flange "
+        "distance 13.32 in (not quantities of the results document). The source's values are those of ONE element "
+        "with a cubic twist.",
+        wmodel("ex-7-4-shaft-warping-restrained", {"a": (0, 0, 0), "b": (Lw, 0, 0)}, {"a": FIXED},
+               {"s": wsec("W14x68")}, {"m": frame("a", "b", "s", warping={"i": "fixed"})}, lc, cb),
+        [P("0.515", disp("b", "rx"), "rad", factor=f_tw, note="theta_x2 in units of T L / GJ", signnote=TW),
+         P("0.727", wst("m", "psi", 1.0), "rad/in", factor=f_psi, note="theta'_x2 in units of T / GJ", signnote=TW),
+         P("0.484", wpath("m", "i"), "kip in^2", sign=-1.0, factor=T74 * Lw,
+           note="B_1 = -0.484 T L, the source's nodal bimoment at the fixed end",
+           signnote="the source's B_1 is the action on the member end conjugate to the rate of twist = the engine's "
+                    "end bimoment at i (-B(0))"),
+         P(".050", wst("m", "rx", 0.25), "rad", factor=f_tw, note="figure label at L/4, theta_x GJ / (T L)", signnote=TW),
+         P(".174", wst("m", "rx", 0.5), "rad", factor=f_tw, note="figure label at L/2", signnote=TW),
+         P(".335", wst("m", "rx", 0.75), "rad", factor=f_tw, note="figure label at 3L/4", signnote=TW)]
+        + [P(v, wst("m", "Tsv", r), "kip in", factor=T74, note=f"figure label of T_sv / T at {r:g} L", signnote=TW)
+           for v, r in ((".352", 0.25), (".591", 0.5), (".716", 0.75), (".727", 1.0))]
+        + [P(v, wst("m", "Tw", r), "kip in", factor=T74, note=f"figure label of T_wr / T at {r:g} L", signnote=TW)
+           for v, r in ((".648", 0.25), (".409", 0.5), (".284", 0.75), (".273", 1.0))],
+        limits="The model has a warping-fixed member end: the foreign solvers of tier C have no warping degree of "
+               "freedom and cannot represent it (docs/CROSSCHECK.md 3.6).")
+
+    # --- Example 7.5: three shafts, warping restrained at the left end and warping free
+    T75 = 1000.0                       # kip in: the figure gives (theta_x / T) x 10^3, so theta = the printed number
+    names = list(shafts)
+    nodes = {}
+    members = {}
+    loads = []
+    for k, shape in enumerate(names):
+        for c, tag in enumerate(("r", "f")):
+            a, b, y = f"a{k}{tag}", f"b{k}{tag}", 100.0 * (2 * k + c)
+            nodes[a], nodes[b] = (0.0, y, 0.0), (Lw, y, 0.0)
+            members[f"{shape}.{tag}"] = frame(a, b, shape, **({"warping": {"i": "fixed"}} if tag == "r" else {}))
+            loads.append(nodal(b, Mx=T75))
+    lc, cb = one_combo(loads)
+    m75 = wmodel("ex-7-5-three-shafts", nodes, {n: FIXED for n in nodes if n.startswith("a")},
+                 {shape: wsec(shape) for shape in names}, members, lc, cb)
+    text75 = (WARP + "Three shafts of L = 136 in: W8x67 (J = 5.06 in^4, Cw = 1440 in^6), W14x68 (3.02, 5380), W24x68 "
+              "(1.87, 9430); printed alpha = 0.040, 0.250, 0.709. Left end: twist fixed, and warping either fixed "
+              "('warping restrained', members *.r) or free ('warping free', members *.f); torque T at the free right "
+              "end. Six separate members in one model. The figure gives (theta_x / T) x 10^3, taken in rad per kip in "
+              "(the free-end values 6.52, 4.04, 2.41 are L / GJ in these units); numeric instance T = 1000 kip in, so "
+              "that the end twist in rad is the printed number. The source's values are those of four elements with "
+              "a cubic twist per member. ")
+    add("ex-7-5-three-shafts-twist", "Three shafts of equal weight under an end torque: end twist, warping free and "
+        "warping restrained", "Example 7.5, figure of (theta_x / T) x 10^3", "p. 193",
+        text75 + "Targets: the six end twists labelled in the first figure.",
+        dict(m75, name="mgz/ex-7-5-three-shafts-twist"),
+        [P(v, disp(f"b{names.index(shape)}{tag}", "rx"), "rad", note=f"(theta_x / T) x 10^3 at L, {shape}, "
+           + ("warping free" if tag == "f" else "warping restrained"), signnote=TW)
+         for v, shape, tag in (("6.52", "W24x68", "f"), ("4.04", "W14x68", "f"), ("2.41", "W8x67", "f"),
+                               ("1.96", "W24x68", "r"), ("2.08", "W14x68", "r"), ("1.93", "W8x67", "r"))],
+        limits="Three of the six members have a warping-fixed end: tier C cannot represent the model "
+               "(docs/CROSSCHECK.md 3.6).")
+    add("ex-7-5-three-shafts-st-venant-torque", "Three shafts of equal weight under an end torque: St. Venant part "
+        "of the torque at the free end", "Example 7.5, figure of T_sv / T", "p. 193",
+        text75 + "Targets: T_sv / T at the free end of the three warping-restrained shafts, labelled in the second "
+        "figure (0.987, 0.734, 0.442).",
+        dict(m75, name="mgz/ex-7-5-three-shafts-st-venant-torque"),
+        [P(v, wst(f"{shape}.r", "Tsv", 1.0), "kip in", factor=T75, note=f"T_sv / T at L, {shape}", signnote=TW)
+         for v, shape in ((".987", "W8x67"), (".734", "W14x68"), (".442", "W24x68"))],
+        limits="Three of the six members have a warping-fixed end: tier C cannot represent the model "
+               "(docs/CROSSCHECK.md 3.6).")
+
+    # --- Example 7.6: W14x68 held against twist at both ends, torque at the quarter point
+    T76 = 100.0
+    held = sup("ux", "uy", "uz", "rx", "ry", "rz")
+    nodes = {"a": (0, 0, 0), "b": (Lw, 0, 0), "c": (0, 100.0, 0), "d": (Lw, 100.0, 0)}
+    lc, cb = one_combo([{"type": "memberPoint", "member": mm, "kind": "moment", "direction": "x", "position": 0.25,
+                         "value": T76} for mm in ("free", "fixed")])
+    m76 = wmodel("ex-7-6-quarter-point-torque", nodes, {n: held for n in nodes}, {"s": wsec("W14x68")},
+                 {"free": frame("a", "b", "s", warping={"i": "free", "j": "free"}),
+                  "fixed": frame("c", "d", "s", warping={"i": "fixed", "j": "fixed"})}, lc, cb)
+    text76 = (WARP + "W14x68 (J = 3.02 in^4, Cw = 5380 in^6), L = 136 in, twist prevented at both ends; torque T at "
+              "the quarter point (L/4 from the left end). Two members in one model: 'free' with warping free at both "
+              "ends, 'fixed' with warping fixed at both ends. Numeric instance T = 100 kip in. The source's values "
+              "are those of four elements with a cubic twist. ")
+    f76 = T76 * Lw / (Gw * J74)
+    add("ex-7-6-quarter-point-torque-st-venant", "Torque at the quarter point of a shaft held at both ends: St. Venant "
+        "part of the torque, warping free and warping fixed", "Example 7.6, figure of T_sv / T", "pp. 193-194",
+        text76 + "Targets: the labels of T_sv / T: warping free 0.163, 0.088, -0.028, -0.088, -0.106 at 0, L/4, L/2, "
+        "3L/4, L; warping fixed 0.032, -0.015, -0.025 at L/4, L/2, 3L/4.",
+        dict(m76, name="mgz/ex-7-6-quarter-point-torque-st-venant"),
+        [P(v, wst("free", "Tsv", r), "kip in", factor=T76, note=f"T_sv / T at {r:g} L, warping free", signnote=TW)
+         for v, r in ((".163", 0.0), (".088", 0.25), ("-.028", 0.5), ("-.088", 0.75), ("-.106", 1.0))]
+        + [P(v, wst("fixed", "Tsv", r), "kip in", factor=T76, note=f"T_sv / T at {r:g} L, warping fixed", signnote=TW)
+           for v, r in ((".032", 0.25), ("-.015", 0.5), ("-.025", 0.75))],
+        limits="Torque inside a member and warping-fixed ends: tier C cannot represent the model "
+               "(docs/CROSSCHECK.md 3.6).")
+    add("ex-7-6-quarter-point-torque-twist", "Torque at the quarter point of a shaft held at both ends: angle of "
+        "twist, warping free and warping fixed", "Example 7.6, figure of theta_x (GJ / TL)", "p. 194",
+        text76 + "Targets: the twist labels of the first figure, whose axis is marked theta_x (GJ / TL): warping free "
+        "0.139, 0.164, 0.101 and warping fixed 0.033, 0.038, 0.015 at L/4, L/2, 3L/4; entered as printed, times "
+        "T L / GJ with L = 136 in.",
+        dict(m76, name="mgz/ex-7-6-quarter-point-torque-twist"),
+        [P(v, wst(mm, "rx", r), "rad", factor=f76, note=f"theta_x GJ / (T L) at {r:g} L, warping {mm}", signnote=TW)
+         for mm, vals in (("free", (".139", ".164", ".101")), ("fixed", (".033", ".038", ".015")))
+         for v, r in zip(vals, (0.25, 0.5, 0.75))],
+        limits="Torque inside a member and warping-fixed ends: tier C cannot represent the model "
+               "(docs/CROSSCHECK.md 3.6).")

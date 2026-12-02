@@ -247,8 +247,57 @@ def member_forces():
     g.save("member_forces.svg")
 
 
+def warping_torsion():
+    """Signs of warping torsion (CONVENTIONS section 7): the sectorial coordinate omega = y z on the
+    flanges, the warping normal stress of a positive bimoment, and the flange moments that form it."""
+    g = Svg(880, 330, "Warping torsion: sectorial coordinate, bimoment and warping stress")
+    # (a) section seen from end j (x towards the viewer): y up, z to the LEFT
+    cx, cy, d, bf, tf, tw = 170, 160, 170, 130, 12, 8
+    pts = [(-bf / 2, d / 2), (bf / 2, d / 2), (bf / 2, d / 2 - tf), (tw / 2, d / 2 - tf), (tw / 2, -d / 2 + tf),
+           (bf / 2, -d / 2 + tf), (bf / 2, -d / 2), (-bf / 2, -d / 2), (-bf / 2, -d / 2 + tf),
+           (-tw / 2, -d / 2 + tf), (-tw / 2, d / 2 - tf), (-bf / 2, d / 2 - tf)]
+    g.poly([(cx + h, cy - v) for h, v in pts])
+    g.arrow((cx, cy), (cx, cy - 60), GREEN, 2.2)
+    g.text((cx + 6, cy - 54), "y", GREEN, bold=True, italic=True)
+    g.arrow((cx, cy), (cx - 60, cy), BLUE, 2.2)
+    g.text((cx - 72, cy + 16), "z", BLUE, bold=True, italic=True)
+    g.dot((cx, cy), 4, RED)
+    g.text((cx + 8, cy + 16), "x", RED, bold=True, italic=True)
+    # flange tips: screen left = +z.  omega = y z; stress of a positive bimoment sigma = -B omega / Cw
+    for (hx, vy), om in (((-1, 1), "+"), ((1, 1), "\u2212"), ((-1, -1), "\u2212"), ((1, -1), "+")):
+        x, y = cx + hx * (bf / 2 + 10), cy - vy * (d / 2 - tf / 2)
+        stress = "compression" if om == "+" else "tension"
+        anchor = "start" if hx > 0 else "end"
+        g.text((x, y - 4), f"\u03c9 {om}", INK, 12, anchor=anchor, bold=True)
+        g.text((x, y + 11), stress, ORANGE, 11, anchor=anchor)
+    g.text((40, 292), "(a) section seen from end j:  \u03c9 = y\u00b7z at the flange mid-line (0 on the web).", MUTED, 12)
+    g.text((40, 310), "Warping normal stress  \u03c3 = \u2212B \u03c9 / Cw :  shown for B > 0.", MUTED, 12)
+    # (b) the two flanges in plan (looking along -y, i.e. from above): flange moments of a positive bimoment
+    x0, x1 = 420, 800
+    for yy, label, sign in ((95, "top flange  (y = +h/2)", 1), (215, "bottom flange  (y = \u2212h/2)", -1)):
+        g.poly([(x0, yy - 16), (x1, yy - 16), (x1, yy + 16), (x0, yy + 16)])
+        g.text((x0, yy - 26), label, INK, 12)
+        # tension side of the flange at the +x cut: sigma = -B omega/Cw = -B y z/Cw -> top flange: tension at z < 0
+        tz = -1 if sign > 0 else 1                         # z of the tension edge
+        edge = yy + 16 * (1 if tz < 0 else -1)             # plan view: +z drawn upwards
+        g.text((x1 + 8, edge + 4), "tension", ORANGE, 11)
+        g.text((x1 + 8, 2 * yy - edge + 4), "compr.", ORANGE, 11)
+        # couple of the stresses on the +x face: tension pulls along +x, compression pushes along -x
+        g.arc((x1 - 30, yy), 26, 60 * tz, -60 * tz, ORANGE)
+        g.text((x1 - 100, yy + 5), "M_f", ORANGE, 12, bold=True)
+    g.arrow((x0, 155), (x0 + 60, 155), RED, 1.8)
+    g.text((x0 + 66, 159), "x", RED, bold=True, italic=True)
+    g.arrow((x0, 155), (x0, 122), BLUE, 1.8)
+    g.text((x0 + 6, 128), "z", BLUE, bold=True, italic=True)
+    g.text((420, 292), "(b) flanges in plan (z upwards on the page), +x face on the right:  the flange moments", MUTED, 12)
+    g.text((420, 310), "M_f = B / h are equal and opposite;  B = E Cw \u03c8\u2032,  \u03c8 = d\u03b8x/dx,  Tw = \u2212dB/dx,  T = Tsv + Tw.",
+           MUTED, 12)
+    g.save("warping_torsion.svg")
+
+
 if __name__ == "__main__":
     global_axes()
     member_axes()
     section_axes()
     member_forces()
+    warping_torsion()

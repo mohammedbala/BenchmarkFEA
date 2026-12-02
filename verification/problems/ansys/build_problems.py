@@ -197,6 +197,46 @@ def build(lib):
         [P("0.195E-2", disp("n2", "rz"), "rad", sign=math.copysign(1.0, r["u"]["n2"][2]), signnote=MAG),
          P("0.281E8", station("b", "Mz", rel=0.5), "lbf in", signnote="sagging at midspan: positive Mz (local y up)")])
 
+    # ------------------------------------------------------------------ VM222
+    r = reference("ansys_vm222")
+    rf = r["fixed-fixed"]
+    n = {"a": (0, 0, 0), "b": (1000, 0, 0)}
+    e222, g222, ecw, gj = 217396.3331684, 81386.6878, 7.031467e12, 3.515734e7
+    lc, cb = one([{"type": "memberTorque", "member": "m", "m1": 1.0}])
+    held = {"type": "fixed", "warping": "fixed"}
+    m222 = model("", ("N", "mm"), "Z", n, {"a": held, "b": held}, {"M": {"E": e222, "G": g222}},
+                 {"S": sec(312.0, 316576.0, j=gj / g222, Cw=ecw / e222)}, {"m": frame("a", "b")}, lc, cb,
+                 analysis={"shearDeformation": False, "resultStations": 5, "torsion": "warping"})
+    m222["formatVersion"] = "1.1.0"
+    TQ = "twist and torque about +x of the member; the page's sign convention is not stated"
+    add("vm222-warping-torsion-bar", "I-section bar under a uniform torque with restrained warping: midspan twist",
+        ("VM222", "Warping Torsion Bar"),
+        "C-N Chen, 'The Warping Torsion Bar Model of the Differential Quadrature Method', Computers and Structures, "
+        "Vol. 66 No. 2-3, 1998, pp. 249-257",
+        "Bar of 1000 mm with the rigidities the page states: warping rigidity E Cw = 7.031467e12 N mm^4 and "
+        "G J = 3.515734e7 N mm^2 (k L = 2.236); uniform torque 1 N mm per mm over the whole length; target: the twist "
+        "at midspan. Model: one member along X, analysis.torsion = 'warping' (input format 1.1); the section is given "
+        "by its properties with J = G J / G and Cw = E Cw / E for the page's E = 217,396.3331684 and G = 81,386.6878 "
+        "N/mm^2, so that the member has exactly the stated rigidities (the page also prints Cw = 0.323e8 mm^6, "
+        "rounded to three figures: E x Cw = 7.0219e12, 0.14 % below the stated rigidity). A = 312 mm^2 (from the "
+        "printed b = 40, h = 80, t = 2 mm) and I = 316,576 mm^4 do not enter the torsion. END CONDITIONS AS "
+        "MODELLED: twist and warping prevented at both ends (supports with warping 'fixed') - one of the readings "
+        "of the page's text, see the quarantine diagnosis. Targets computed for that reading: twist at midspan and "
+        "at L/4, bimoment at the end and at midspan, St. Venant torque at L/4, torque reaction and end bimoment.",
+        m222,
+        [R(rf["phi_mid"], station("m", "rx", rel=0.5), "rad", "torsion line of the ODE oracle", TQ),
+         R(rf["phi_quarter"], station("m", "rx", rel=0.25), "rad", "torsion line of the ODE oracle", TQ),
+         R(rf["B_0"], station("m", "B", rel=0.0), "N mm^2", "torsion line of the ODE oracle"),
+         R(rf["B_mid"], station("m", "B", rel=0.5), "N mm^2", "torsion line of the ODE oracle"),
+         R(rf["Tsv_quarter"], station("m", "Tsv", rel=0.25), "N mm", "torsion line of the ODE oracle"),
+         R(rf["R_0"], reac("a", "Mx"), "N mm", "torsion line of the ODE oracle"),
+         R(rf["W_0"], {"path": "/combinations/C/members/m/torsion/endBimoments/i"}, "N mm^2",
+           "torsion line of the ODE oracle")],
+        [P("0.3293E-03", station("m", "rx", rel=0.5), "rad", signnote=TQ)],
+        how="ansys_vm222: benchfea.oracle.TorsionLine",
+        limits="Warping-fixed ends and a torque line load: the foreign solvers of tier C cannot represent the model "
+               "(docs/CROSSCHECK.md 3.6).")
+
     unknown = set(QUARANTINE) - set(lib.problems)
     if unknown:
         raise SystemExit("quarantine.py names unknown problems: " + ", ".join(sorted(unknown)))

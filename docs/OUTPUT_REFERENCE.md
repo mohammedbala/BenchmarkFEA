@@ -4,7 +4,8 @@ The two files the engine writes, key by key. Both are plain JSON (or YAML, if th
 ends in `.yaml`), and **every number is in the units of the input file**. Axes and signs are those
 of [CONVENTIONS.md](CONVENTIONS.md); they are not repeated here.
 
-* `benchfea run FILE -o OUT` writes the **results document** (format `benchfea-results`, 1.0.0).
+* `benchfea run FILE -o OUT` writes the **results document** (format `benchfea-results`, 1.0.0; 1.1.0
+  when the input file asks for `analysis.torsion: "warping"`, section 1.5).
 * `benchfea design FILE -o OUT` writes the **design document** (format `benchfea-design`, 1.0.0);
   with `--results FILE2` it also writes the results document it used.
 
@@ -26,7 +27,7 @@ with a problem code, the place in the input file and a hint.
 
 | Key | Content |
 |---|---|
-| `format`, `formatVersion` | `"benchfea-results"`, `"1.0.0"` |
+| `format`, `formatVersion` | `"benchfea-results"`, `"1.0.0"` (`"1.1.0"` with warping torsion, 1.5) |
 | `engineVersion` | version of the `benchfea` package that wrote the file |
 | `model` | the `name` of the input file |
 | `units` | `{force, length}` as declared in the input file |
@@ -82,6 +83,32 @@ No buckling factor can reach the status "verified" ([LIMITS.md, section 4.3](../
 The envelopes run over **all** combinations of the file, strength and serviceability alike, and
 over first-order and second-order combinations alike. There is no envelope of station
 displacements.
+
+### 1.5 Warping torsion (results format 1.1.0)
+
+With `analysis.torsion: "warping"` in the input file the results document carries the format version
+`1.1.0` and the additional keys below. With `"uniform"` (the default) none of them is written and the
+document is the 1.0.0 document, byte for byte. Signs: [CONVENTIONS.md](CONVENTIONS.md) section 7.
+
+| Key | Content |
+|---|---|
+| `unitLabels` | additionally `rotation/length` (rate of twist) and `moment*length` (bimoment) |
+| `combinations/<combination>/members/<member>/torsion/theory` | `"warping"` when the torsion of the member includes warping; `"uniform"` when the member keeps St. Venant torsion (then `reason` says why: section without warping stiffness, singly symmetric shape, truss-type member) |
+| `…/torsion/warping` | `{i, j}`: the **resolved** warping condition of each member end: `"free"` (no bimoment), `"fixed"` (no warping) or `"continuous"` (rate of twist shared with another member end) |
+| `…/torsion/continuousWith` | `{i, j}`: `"<member>:<end>"` the end is continuous with, or `null` |
+| `…/torsion/source` | `{i, j}`: where the condition comes from: `"member"` (stated on the member), `"support"` (an `auto` end at a warping-fixed support) or `"auto: …"` with the reason in words |
+| `…/torsion/GJ`, `…/torsion/ECw` | the torsional stiffnesses used in this combination (force·length², force·length⁴), stiffness reduction included |
+| `…/torsion/endBimoments` | `{i, j}`: the bimoments acting on the member at its two ends (force·length²), `(−B(0), B(L))` |
+| `…/stations/rx` | twist of the member axis about local x at the stations (radians), on the member side of a twist release or spring |
+| `…/stations/psi` | rate of twist d(rx)/dx (radians per length) |
+| `…/stations/B` | bimoment E·Cw·dψ/dx (force·length²) |
+| `…/stations/Tsv`, `…/stations/Tw` | St. Venant torque G·J·ψ and warping torque −dB/dx (moment); the existing `T` is their sum |
+| `combinations/<combination>/bimomentReactions/<node>` | for every support with `warping: "fixed"`: `{"<member>:<end>": value}`, the bimoment the support exerts on each member end it fixes (force·length²). Empty when the model has no such support |
+
+A member whose two warping ends are free and that carries no torque load between its ends has
+`B = 0`, `Tw = 0`, `Tsv = T` and `psi = T / GJ`; all its other results are those of uniform torsion.
+In a second-order combination the torsion entries are divided by `alpha` like every other result; the
+torsion itself is first order ([LIMITS.md](../LIMITS.md)). There is no envelope of the torsion entries.
 
 ## 2. Design document
 

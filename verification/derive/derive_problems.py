@@ -10,6 +10,9 @@ Every target is computed HERE, not taken from any book:
   ODE oracle ``benchfea.oracle`` (``scipy.integrate.solve_bvp``; equations derived in its docstring).
   The oracle problem of each case is written down by hand below from the same numbers as the model
   file -- it does not read the model file and shares no code with ``benchfea.solve``;
+* warping torsion: direct integration of the four torsion equations (twist, rate of twist, bimoment,
+  torque) by ``benchfea.oracle.TorsionLine``; again the oracle problem is written down by hand from the
+  numbers of the model file.  No hyperbolic closed form and no member stiffness is used;
 * Euler columns: the characteristic equation of each end condition is formed from the general solution
   v = A sin kx + B cos kx + C x + D of EI v'''' + P v'' = 0 (k^2 = P / EI) and the four end conditions,
   and its smallest root is found numerically (4 x 4 determinant, sign scan + Brent) -- no tabulated
@@ -34,7 +37,7 @@ from scipy.optimize import brentq
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
-from benchfea.oracle import Bar, Beam  # noqa: E402
+from benchfea.oracle import Bar, Beam, TorsionLine  # noqa: E402
 
 OUT = ROOT / "verification" / "problems" / "derived"
 REL = 1.0e-6
@@ -363,6 +366,187 @@ for _b, _t in (("pinned", "pinned"), ("fixed", "free"), ("fixed", "pinned"), ("f
 # Problems whose TARGETS are reproduced (tier A) but whose model fails another tier.  They stay in the
 # library, quarantined with the diagnosis, and are never counted as passed.
 QUARANTINE = {}
+
+
+# ============================================================================================ warping torsion
+# One member along global +X (local x = global X: a twist about local x is the global rx).  Section by its
+# properties: G J = 38.46 kN m^2, E Cw = 80 kN m^4, L = 4 m, so k L = L sqrt(GJ / ECw) = 2.77.
+W_L = 4.0
+W_J, W_CW = 5.0e-7, 4.0e-7                      # m^4, m^6
+W_GJ, W_EC = G * W_J, E * W_CW
+W_T0, W_M = 5.0, 2.0                            # kN m, kN m / m
+W_FIX = {"type": "fixed", "warping": "fixed"}
+
+
+def wmodel(supports, loads, warping=None, cw=W_CW):
+    sec = {"type": "properties", "A": A, "Iy": IY, "Iz": IZ, "J": W_J, "Cw": cw}
+    member = {"i": "a", "j": "b", "section": "S", "material": "M"}
+    if warping:
+        member["warping"] = warping
+    return {"formatVersion": "1.1.0", "units": {"force": "kN", "length": "m"}, "conventions": {"verticalAxis": "Z"},
+            "nodes": xn(0, W_L), "supports": supports, "materials": {"M": {"E": E, "nu": NU}}, "sections": {"S": sec},
+            "members": {"m": member}, "loadCases": {"L": {"loads": loads}}, "combinations": {"C": {"factors": {"L": 1.0}}},
+            "analysis": {"shearDeformation": False, "resultStations": 11, "torsion": "warping"}}
+
+
+def wpoint(rel, value):
+    return {"type": "memberPoint", "member": "m", "kind": "moment", "direction": "x", "position": rel, "value": value}
+
+
+def wline(m1, m2=None, start=0.0, end=1.0):
+    return {"type": "memberTorque", "member": "m", "m1": m1, "m2": m1 if m2 is None else m2, "start": start,
+            "end": end}
+
+
+def wtargets(s, rels, *, node_twist=(), reactions=(), end_bimoments=(), bimoment_reactions=(), sides=None):
+    """Targets at the stations ``rels`` (fractions of L): twist, rate of twist, bimoment, torque and its
+    two parts; ``sides`` = {rel: ("left", "right")} at a concentrated torque."""
+    out = []
+    for r in rels:
+        x = r * W_L
+        for side in (sides or {}).get(r, ("left",)):
+            sd = +1 if (side == "right" or r == 0.0) else -1
+            for q, v, unit in (("rx", s.phi(x, sd), "rad"), ("psi", s.psi(x, sd), "rad/m"), ("B", s.B(x, sd), "kN m^2"),
+                               ("T", s.T(x, sd), "kN m"), ("Tsv", s.Tsv(x, sd), "kN m"), ("Tw", s.Tw(x, sd), "kN m")):
+                if abs(v) < 1e-7 * {"rx": W_T0 * W_L / W_GJ, "psi": W_T0 / W_GJ, "B": W_T0 * W_L}.get(q, W_T0):
+                    v = 0.0                       # a value that is zero by the boundary conditions
+                out.append(station("m", q, r, v, unit, side=side))
+    for node, x in node_twist:
+        out.append(disp(node, "rx", s.phi(x, +1 if x == 0.0 else -1), "rad"))
+    for node, x in reactions:
+        out.append(reac(node, "Mx", s.reactions[x], "kN m"))
+    for end, x in end_bimoments:
+        out.append(T(s.bimoment_reactions[x][+1 if end == "i" else -1], "kN m^2",
+                     path=f"/combinations/C/members/m/torsion/endBimoments/{end}"))
+    for node, end, x in bimoment_reactions:
+        out.append(T(s.bimoment_reactions[x][+1 if end == "i" else -1], "kN m^2",
+                     path=f"/combinations/C/bimomentReactions/{node}/m:{end}"))
+    return out
+
+
+WTEXT = ("Warping torsion (analysis.torsion = 'warping'), first order. One member of 4 m along X, G J = 38.46 kN m^2, "
+         "E Cw = 80 kN m^4 (k L = 2.77). ")
+
+
+@problem("warping-cantilever-end-torque", "Cantilever, warping fixed at the root, torque at the free end",
+         WTEXT + "Twist and warping held at a, end b free, torque 5 kN m at b.")
+def warping_cantilever():
+    model = wmodel({"a": FIXED}, [{"type": "nodal", "node": "b", "Mx": W_T0}], warping={"i": "fixed"})
+    s = TorsionLine(W_L, W_GJ, W_EC).support(0.0).warping(0.0, "fixed").point(W_L, W_T0).solve()
+    return model, wtargets(s, (0.0, 0.2, 0.5, 1.0), node_twist=[("b", W_L)], reactions=[("a", 0.0)],
+                           end_bimoments=[("i", 0.0)])
+
+
+@problem("warping-cantilever-free-ends", "Cantilever with warping free at both ends: uniform torsion",
+         WTEXT + "Twist held at a, warping free at both ends (the default), torque 5 kN m at b. The bimoment is "
+                 "zero and the rate of twist is T / GJ everywhere.")
+def warping_free():
+    model = wmodel({"a": FIXED}, [{"type": "nodal", "node": "b", "Mx": W_T0}])
+    s = TorsionLine(W_L, W_GJ, W_EC).support(0.0).point(W_L, W_T0).solve()
+    return model, wtargets(s, (0.0, 0.5, 1.0), node_twist=[("b", W_L)], reactions=[("a", 0.0)])
+
+
+@problem("warping-held-ends-midspan-torque", "Twist held at both ends, warping free, torque at midspan",
+         WTEXT + "Twist held at a and b, warping free at both ends, concentrated torque 5 kN m at 0.5 L.")
+def warping_midspan():
+    model = wmodel({"a": FIXED, "b": FIXED}, [wpoint(0.5, W_T0)])
+    s = TorsionLine(W_L, W_GJ, W_EC).support(0.0).support(W_L).point(0.5 * W_L, W_T0).solve()
+    return model, wtargets(s, (0.0, 0.2, 0.5, 0.8), sides={0.5: ("left", "right")},
+                           reactions=[("a", 0.0), ("b", W_L)])
+
+
+@problem("warping-fixed-ends-torque-03", "Twist and warping held at both ends, torque at 0.3 L",
+         WTEXT + "Twist and warping held at a and b (warping-fixed supports), concentrated torque 5 kN m at 0.3 L.")
+def warping_fixed_03():
+    model = wmodel({"a": W_FIX, "b": W_FIX}, [wpoint(0.3, W_T0)])
+    s = (TorsionLine(W_L, W_GJ, W_EC).support(0.0).support(W_L).warping(0.0, "fixed").warping(W_L, "fixed")
+         .point(0.3 * W_L, W_T0).solve())
+    return model, wtargets(s, (0.0, 0.3, 0.6, 1.0), sides={0.3: ("left", "right")},
+                           reactions=[("a", 0.0), ("b", W_L)], end_bimoments=[("i", 0.0), ("j", W_L)],
+                           bimoment_reactions=[("a", "i", 0.0), ("b", "j", W_L)])
+
+
+@problem("warping-fixed-one-end-torque-07", "Twist held at both ends, warping fixed at one end, torque at 0.7 L",
+         WTEXT + "Twist held at a and b, warping fixed at a only, concentrated torque 5 kN m at 0.7 L.")
+def warping_one_end():
+    model = wmodel({"a": FIXED, "b": FIXED}, [wpoint(0.7, W_T0)], warping={"i": "fixed"})
+    s = (TorsionLine(W_L, W_GJ, W_EC).support(0.0).support(W_L).warping(0.0, "fixed")
+         .point(0.7 * W_L, W_T0).solve())
+    return model, wtargets(s, (0.0, 0.4, 0.7, 1.0), sides={0.7: ("left", "right")},
+                           reactions=[("a", 0.0), ("b", W_L)], end_bimoments=[("i", 0.0)])
+
+
+@problem("warping-fixed-ends-uniform-torque", "Twist and warping held at both ends, uniform torque",
+         WTEXT + "Twist and warping held at a and b, uniform torque 2 kN m / m over the whole length.")
+def warping_uniform():
+    model = wmodel({"a": W_FIX, "b": W_FIX}, [wline(W_M)])
+    s = (TorsionLine(W_L, W_GJ, W_EC).support(0.0).support(W_L).warping(0.0, "fixed").warping(W_L, "fixed")
+         .dist(0.0, W_L, W_M).solve())
+    return model, wtargets(s, (0.0, 0.2, 0.5, 0.9), reactions=[("a", 0.0), ("b", W_L)],
+                           end_bimoments=[("i", 0.0), ("j", W_L)], bimoment_reactions=[("a", "i", 0.0)])
+
+
+@problem("warping-held-ends-linear-torque", "Twist held at both ends, warping free, linearly varying torque",
+         WTEXT + "Twist held at a and b, warping free, torque per length rising linearly from 0 at a to 2 kN m / m "
+                 "at b.")
+def warping_linear():
+    model = wmodel({"a": FIXED, "b": FIXED}, [wline(0.0, W_M)])
+    s = TorsionLine(W_L, W_GJ, W_EC).support(0.0).support(W_L).dist(0.0, W_L, 0.0, W_M).solve()
+    return model, wtargets(s, (0.0, 0.3, 0.6, 1.0), reactions=[("a", 0.0), ("b", W_L)])
+
+
+@problem("warping-cantilever-partial-torque", "Cantilever, warping fixed at the root, partial uniform torque",
+         WTEXT + "Twist and warping held at a, end b free, uniform torque 2 kN m / m between 0.25 L and 0.6 L.")
+def warping_partial():
+    model = wmodel({"a": FIXED}, [wline(W_M, start=0.25, end=0.6)], warping={"i": "fixed"})
+    s = (TorsionLine(W_L, W_GJ, W_EC).support(0.0).warping(0.0, "fixed")
+         .dist(0.25 * W_L, 0.6 * W_L, W_M).solve())
+    return model, wtargets(s, (0.0, 0.25, 0.4, 0.6, 1.0), node_twist=[("b", W_L)], reactions=[("a", 0.0)],
+                           end_bimoments=[("i", 0.0)])
+
+
+@problem("warping-imposed-end-twist", "Twist and warping held at both ends, imposed twist of one support",
+         WTEXT + "Twist and warping held at a and b; the support b is rotated by 0.01 rad about X. No load.")
+def warping_imposed():
+    phi0 = 0.01
+    model = wmodel({"a": W_FIX, "b": W_FIX}, [{"type": "supportDisplacement", "node": "b", "rx": phi0}])
+    s = (TorsionLine(W_L, W_GJ, W_EC).support(0.0).support(W_L, rotation=phi0).warping(0.0, "fixed")
+         .warping(W_L, "fixed").solve())
+    return model, wtargets(s, (0.0, 0.3, 0.5, 1.0), reactions=[("a", 0.0), ("b", W_L)],
+                           end_bimoments=[("i", 0.0), ("j", W_L)])
+
+
+def _extreme(kl):
+    cw = W_GJ * W_L ** 2 / (kl * kl) / E
+    model = wmodel({"a": W_FIX, "b": W_FIX}, [wline(W_M), wpoint(0.3, W_T0)], cw=cw)
+    s = (TorsionLine(W_L, W_GJ, E * cw).support(0.0).support(W_L).warping(0.0, "fixed").warping(W_L, "fixed")
+         .dist(0.0, W_L, W_M).point(0.3 * W_L, W_T0).solve())
+    out = []
+    for r in (0.0, 0.1, 0.5, 1.0):
+        x = r * W_L
+        sd = +1 if r == 0.0 else -1
+        out += [station("m", "rx", r, 0.0 if r in (0.0, 1.0) else s.phi(x, sd), "rad"),
+                station("m", "B", r, s.B(x, sd), "kN m^2"), station("m", "T", r, s.T(x, sd), "kN m"),
+                station("m", "Tsv", r, 0.0 if r in (0.0, 1.0) else s.Tsv(x, sd), "kN m")]
+    out += [reac("a", "Mx", s.reactions[0.0], "kN m"),
+            T(s.bimoment_reactions[0.0][+1], "kN m^2", path="/combinations/C/members/m/torsion/endBimoments/i")]
+    return model, out
+
+
+@problem("warping-short-member-kl-0001", "Extreme k L = 0.001: the member is an Euler beam in E Cw",
+         "Warping torsion, first order. Twist and warping held at both ends, uniform torque 2 kN m / m and a "
+         "concentrated torque 5 kN m at 0.3 L; E Cw chosen so that k L = L sqrt(GJ / ECw) = 0.001 (St. Venant "
+         "stiffness negligible: the plain hyperbolic closed form would lose its digits here).")
+def warping_short():
+    return _extreme(1.0e-3)
+
+
+@problem("warping-long-member-kl-300", "Extreme k L = 300: warping restraint confined to boundary layers",
+         "Warping torsion, first order. Twist and warping held at both ends, uniform torque 2 kN m / m and a "
+         "concentrated torque 5 kN m at 0.3 L; E Cw chosen so that k L = 300 (the bimoment decays within L / 300 of "
+         "the ends and of the load).")
+def warping_long():
+    return _extreme(300.0)
 
 
 # ============================================================================================ output

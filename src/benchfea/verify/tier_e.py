@@ -7,7 +7,9 @@ designVariables   every design variable changed (K factors, unbraced lengths, Cb
                   result must be bitwise identical.  Always applied.
 memberSplit       frame members cut in two at a result station (loads, releases, offsets carried to the
                   pieces): node results, end forces, and the station forces / displacement at the cut
-                  must be reproduced.
+                  must be reproduced.  With warping torsion the stated warping condition of each end
+                  stays with its piece and the cut is continuous by the joint rule; the twist, the
+                  rate of twist and the bimoment at the cut are compared as well.
 rigidOffsets      every rigid end offset replaced by an added node and a stub member whose stiffness is
                   raised by a factor 10 per step; the extrapolated limit must equal the engine's result.
 constraints       every rigid link / diaphragm replaced by stiff members (diaphragm links released out of
@@ -34,6 +36,7 @@ import time
 import numpy as np
 
 from ..crosscheck.compare import relative_difference
+from ..crosscheck.warping import warping_conditions
 from ..model import RIGID
 from .common import (ONE_SIDED, TRUSS_TYPES, SolveFailure, arrays_identical, combine, compare_uniform,
                      first_order_counterpart, new_id, snapshot, solve, worst_of)
@@ -194,6 +197,15 @@ def _results_identical(model, a, b) -> tuple[bool, str]:
                     return False, f"combination {cid}, member {mid}: {name} differ"
             if mx.active != my.active:
                 return False, f"combination {cid}, member {mid}: active flag differs"
+            tx, ty = getattr(mx, "torsion", None), getattr(my, "torsion", None)
+            if (tx is None) != (ty is None):
+                return False, f"combination {cid}, member {mid}: torsion record present in one result only"
+            if tx is not None:
+                if tuple(tx.warping) != tuple(ty.warping) or tx.GJ != ty.GJ or tx.ECw != ty.ECw:
+                    return False, f"combination {cid}, member {mid}: warping conditions or stiffnesses differ"
+                for name in ("rx", "psi", "B", "Tsv", "Tw", "end_bimoments"):
+                    if not arrays_identical(getattr(tx, name), getattr(ty, name)):
+                        return False, f"combination {cid}, member {mid}: torsion {name} differ"
     for cid, x in a.buckling.items():
         y = b.buckling[cid]
         if not (arrays_identical(x.factors, y.factors) and arrays_identical(x.modes, y.modes)
@@ -206,7 +218,8 @@ def _check_design_variables(ctx) -> dict:
     out = {"name": "designVariables", "applies": True, "tolerance": 0.0,
            "what": "K factors, unbraced lengths, Cb, Cm, method changed in the design block; every analysis "
                    "result (displacements, reactions, member end forces, station forces and displacements, "
-                   "iteration record, buckling factors and modes) must be bitwise identical"}
+                   "iteration record, buckling factors and modes; with warping torsion also the twist, rate of "
+                   "twist, bimoment and torque parts at the stations) must be bitwise identical"}
     try:
         _, res2 = solve(perturb_design_document(ctx["raw"]))
     except SolveFailure as e:
@@ -231,7 +244,7 @@ def _split_candidates(raw, model):
     self_weight = False
     for case in raw.get("loadCases", {}).values():
         for ld in case.get("loads", []):
-            if ld["type"] in ("memberPoint", "memberDistributed"):
+            if ld["type"] in ("memberPoint", "memberDistributed", "memberTorque"):
                 loaded.add(ld["member"])
             elif ld["type"] == "selfWeight":
                 self_weight = True
@@ -284,7 +297,7 @@ def split_document(raw: dict, model, members=None):
             L = _flen(model, model.members[ld["member"]].length)
             if ld["type"] == "memberPoint":
                 point_x.setdefault(ld["member"], []).append(_load_span(model, ld, L))
-            elif ld["type"] == "memberDistributed":
+            elif ld["type"] in ("memberDistributed", "memberTorque"):
                 edge_x.setdefault(ld["member"], []).extend(x for x in _load_span(model, ld, L)
                                                            if 1e-9 * L < x < L * (1.0 - 1e-9))
     cuts = {}
@@ -311,9 +324,17 @@ def split_document(raw: dict, model, members=None):
         doc["nodes"][nid] = {"x": _flen(model, p[0]), "y": _flen(model, p[1]), "z": _flen(model, p[2])}
         src = doc["members"].pop(mid)
         a, b = new_id(doc["members"], f"{mid}.s1"), new_id(list(doc["members"]) + [f"{mid}.s1"], f"{mid}.s2")
-        pa = {k2: copy.deepcopy(v) for k2, v in src.items() if k2 not in ("releases", "offsets")}
+        pa = {k2: copy.deepcopy(v) for k2, v in src.items() if k2 not in ("releases", "offsets", "warping")}
         pb = copy.deepcopy(pa)
         pa["j"], pb["i"] = nid, nid
+        # warping (analysis.torsion = "warping"): the stated condition of each original end stays with its
+        # piece; the two new ends at the cut are left to the default "auto", which makes them continuous
+        # (same section and material, same axis and web plane, no offset and no twist release at the cut)
+        wrp = src.get("warping", {})
+        if "i" in wrp:
+            pa["warping"] = {"i": wrp["i"]}
+        if "j" in wrp:
+            pb["warping"] = {"j": wrp["j"]}
         rel, off = src.get("releases", {}), src.get("offsets", {})
         if "i" in rel:
             pa["releases"] = {"i": rel["i"]}
@@ -342,21 +363,22 @@ def split_document(raw: dict, model, members=None):
                 piece, xp = (c["pieces"][0], x / xs) if x < xs else (c["pieces"][1], (x - xs) / (c["L"] - xs))
                 new_loads.append({**ld, "member": piece, "position": min(max(xp, 0.0), 1.0),
                                   "positionType": "relative"})
-            elif ld["type"] == "memberDistributed" and mid in cuts:
+            elif ld["type"] in ("memberDistributed", "memberTorque") and mid in cuts:
                 c = cuts[mid]
                 x1, x2 = _load_span(model, ld, c["L"])
-                w1, w2 = ld["w1"], ld.get("w2", ld["w1"])
+                n1, n2 = ("w1", "w2") if ld["type"] == "memberDistributed" else ("m1", "m2")
+                w1, w2 = ld[n1], ld.get(n2, ld[n1])
                 w = lambda x: w1 + (w2 - w1) * ((x - x1) / (x2 - x1) if x2 > x1 else 0.0)
                 xs = c["xFile"]
                 if x1 < xs and x2 > x1:
                     e = min(x2, xs)
                     new_loads.append({**ld, "member": c["pieces"][0], "start": x1 / xs, "end": min(e / xs, 1.0),
-                                      "w1": w1, "w2": w(e), "positionType": "relative"})
+                                      n1: w1, n2: w(e), "positionType": "relative"})
                 if x2 > xs:
                     s = max(x1, xs)
                     rest = c["L"] - xs
                     new_loads.append({**ld, "member": c["pieces"][1], "start": max((s - xs) / rest, 0.0),
-                                      "end": min((x2 - xs) / rest, 1.0), "w1": w(s), "w2": w2,
+                                      "end": min((x2 - xs) / rest, 1.0), n1: w(s), n2: w2,
                                       "positionType": "relative"})
             else:
                 new_loads.append(ld)
@@ -416,8 +438,22 @@ def _check_split(ctx) -> dict:
             diff = np.abs(mr.forces[k] - f_cut) / np.array([fscale] * 3 + [mscale] * 3)
             u_node = np.asarray(r2.combinations[cid].displacements[m2.nodes[c["node"]].index][:3], float)
             du = np.abs(np.asarray(model.members[mid].R).T @ mr.displacements[k] - u_node) / dscale
-            for val, what in ((float(diff.max()), f"member {mid} station forces at the cut"),
-                              (float(du.max()), f"member {mid} displacement at the cut")):
+            checks = [(float(diff.max()), f"member {mid} station forces at the cut"),
+                      (float(du.max()), f"member {mid} displacement at the cut")]
+            tr, ta = getattr(mr, "torsion", None), getattr(r2.combinations[cid].members[a], "torsion", None)
+            if (tr is None) != (ta is None):
+                checks.append((1.0, f"member {mid}: torsion record present in the original or in the piece only"))
+            elif tr is not None:
+                # warping torsion: twist, rate of twist and bimoment of the original member at the cut station
+                # against the end of the first piece; each relative to the largest such value of the combination
+                for name in ("rx", "psi", "B"):
+                    sc = max((float(np.abs(getattr(m_.torsion, name)).max(initial=0.0))
+                              for m_ in cres.members.values() if getattr(m_, "torsion", None) is not None),
+                             default=0.0)
+                    if sc > 0.0:
+                        checks.append((abs(float(getattr(tr, name)[k]) - float(getattr(ta, name)[-1])) / sc,
+                                       f"member {mid} torsion {name} at the cut"))
+            for val, what in checks:
                 if val > cut_worst["value"]:
                     cut_worst = {"value": val, "where": what, "quantity": "station"}
         if cut_worst["value"] > w["value"]:
@@ -536,6 +572,10 @@ def offsets_document(raw: dict, model, s: float) -> dict:
     """Every rigid end offset replaced by an added node at the flexible end and a stub member from the
     joint to it, with EI/L and EA/L equal to ``s`` times those of the member."""
     doc = _strip_design(copy.deepcopy(raw))
+    # warping torsion: an end with a rigid offset is never continuous; it is free, or fixed by a
+    # warping-fixed support at its node.  The substitute moves that end to a new node, where the default
+    # "auto" would be resolved afresh (no support there), so the resolved condition is stated on the member.
+    conds = warping_conditions(model)
     for mid, m in model.members.items():
         if not m.has_offsets:
             continue
@@ -543,6 +583,8 @@ def offsets_document(raw: dict, model, s: float) -> dict:
         for end, off, node, pos in (("i", m.offset_i, m.i, m.start), ("j", m.offset_j, m.j, m.end)):
             if not np.any(off):
                 continue
+            if (mid, end) in conds:
+                d.setdefault("warping", {})[end] = conds[(mid, end)][0]
             nid = new_id(doc["nodes"], f"{mid}.o{end}")
             doc["nodes"][nid] = {"x": _flen(model, pos[0]), "y": _flen(model, pos[1]), "z": _flen(model, pos[2])}
             sid, mat = _stub_parts(doc, model, mid, float(np.linalg.norm(off)), s, f"{mid}.o{end}")

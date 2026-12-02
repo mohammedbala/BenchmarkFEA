@@ -1,0 +1,241 @@
+{
+ "id": "warping-short-member-kl-0001",
+ "title": "Extreme k L = 0.001: the member is an Euler beam in E Cw",
+ "tier": "A",
+ "source": {
+  "work": "derived here (no publication): benchfea.oracle direct integration of the member equations / numerically solved characteristic equation",
+  "edition": "",
+  "location": "verification/derive/derive_problems.py, problem 'warping-short-member-kl-0001'",
+  "pages": "",
+  "notes": "regenerate with: python3 verification/derive/derive_problems.py"
+ },
+ "basis": "derived-here",
+ "analysis": "Warping torsion, first order. Twist and warping held at both ends, uniform torque 2 kN m / m and a concentrated torque 5 kN m at 0.3 L; E Cw chosen so that k L = L sqrt(GJ / ECw) = 0.001 (St. Venant stiffness negligible: the plain hyperbolic closed form would lose its digits here).",
+ "targets": [
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "rx",
+   "relative": 0.0,
+   "side": "left",
+   "value": 0.0,
+   "unit": "rad",
+   "tolerance": {
+    "abs": 1e-09
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "B",
+   "relative": 0.0,
+   "side": "left",
+   "value": 5.6066665766522235,
+   "unit": "kN m^2",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "T",
+   "relative": 0.0,
+   "side": "left",
+   "value": 7.91999999559,
+   "unit": "kN m",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "Tsv",
+   "relative": 0.0,
+   "side": "left",
+   "value": 0.0,
+   "unit": "kN m",
+   "tolerance": {
+    "abs": 1e-09
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "rx",
+   "relative": 0.1,
+   "side": "left",
+   "value": 5.950533222478002e-10,
+   "unit": "rad",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "B",
+   "relative": 0.1,
+   "side": "left",
+   "value": 2.59866660130289,
+   "unit": "kN m^2",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "T",
+   "relative": 0.1,
+   "side": "left",
+   "value": 7.11999999559,
+   "unit": "kN m",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "Tsv",
+   "relative": 0.1,
+   "side": "left",
+   "value": 1.0189999797296669e-07,
+   "unit": "kN m",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "rx",
+   "relative": 0.5,
+   "side": "left",
+   "value": 3.921666568184611e-09,
+   "unit": "rad",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "B",
+   "relative": 0.5,
+   "side": "left",
+   "value": -2.2333332636944454,
+   "unit": "kN m^2",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "T",
+   "relative": 0.5,
+   "side": "left",
+   "value": -1.0800000044100004,
+   "unit": "kN m",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "Tsv",
+   "relative": 0.5,
+   "side": "left",
+   "value": -2.249999970750002e-08,
+   "unit": "kN m",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "rx",
+   "relative": 1.0,
+   "side": "left",
+   "value": 0.0,
+   "unit": "rad",
+   "tolerance": {
+    "abs": 1e-09
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "B",
+   "relative": 1.0,
+   "side": "left",
+   "value": 3.9266665942922234,
+   "unit": "kN m^2",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "T",
+   "relative": 1.0,
+   "side": "left",
+   "value": -5.080000004409999,
+   "unit": "kN m",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  },
+  {
+   "extract": "memberStation",
+   "combination": "C",
+   "member": "m",
+   "quantity": "Tsv",
+   "relative": 1.0,
+   "side": "left",
+   "value": 0.0,
+   "unit": "kN m",
+   "tolerance": {
+    "abs": 1e-09
+   }
+  },
+  {
+   "path": "/combinations/C/reactions/a/Mx",
+   "value": -7.91999999559,
+   "unit": "kN m",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  },
+  {
+   "path": "/combinations/C/members/m/torsion/endBimoments/i",
+   "value": -5.6066665766522235,
+   "unit": "kN m^2",
+   "tolerance": {
+    "rel": 1e-06
+   }
+  }
+ ],
+ "status": "active"
+}

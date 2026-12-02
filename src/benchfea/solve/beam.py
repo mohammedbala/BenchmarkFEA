@@ -4,7 +4,7 @@ Sign conventions are those of docs/CONVENTIONS.md section 4; the derivation is i
 section 1.  With the section resultants s = (N, Vy, Vz, T, My, Mz) on the +x face and the axis
 displacements y = (u, v, w, theta_x, theta_y, theta_z):
 
-    equilibrium       N' = -w_x      Vy' = -w_y     Vz' = -w_z     T' = 0
+    equilibrium       N' = -w_x      Vy' = -w_y     Vz' = -w_z     T' = -m_x
                       Mz' = -Vy      My' = +Vz
     kinematics +      u' = N / EA              theta_x' = T / GJ
     elasticity        theta_z' = Mz / EIz      v' = theta_z + Vy / (G Asy)
@@ -40,23 +40,36 @@ class SpanLoads:
 
     points  tuple of (x, f) with f = (Fx, Fy, Fz, Mx, My, Mz) applied at distance x from the start
     dists   tuple of (x1, x2, w1, w2): line load varying linearly from w1(3) at x1 to w2(3) at x2
+    torques tuple of (x1, x2, m1, m2): torque per unit length about local +x, linear from m1 at x1 to m2 at x2
     """
     points: tuple = ()
     dists: tuple = ()
+    torques: tuple = ()
 
     def __bool__(self) -> bool:
-        return bool(self.points or self.dists)
+        return bool(self.points or self.dists or self.torques)
+
+    @property
+    def has_torque(self) -> bool:
+        """Any load about the member axis (concentrated or distributed)?"""
+        return bool(self.torques) or any(f[3] != 0.0 for _, f in self.points)
+
+    def torque_loads(self):
+        """(points [(x, M)], dists [(x1, x2, m1, m2)]) about local +x, for :mod:`benchfea.solve.torsion`."""
+        return (tuple((float(x), float(f[3])) for x, f in self.points if f[3] != 0.0),
+                tuple((float(a), float(b), float(m1), float(m2)) for a, b, m1, m2 in self.torques))
 
     @staticmethod
     def combine(terms) -> "SpanLoads":
         """Sum of ``factor * loads`` over ``terms`` = iterable of (factor, SpanLoads)."""
-        pts, dst = [], []
+        pts, dst, trq = [], [], []
         for f, ld in terms:
             if f == 0.0:
                 continue
             pts += [(x, f * v) for x, v in ld.points]
             dst += [(x1, x2, f * w1, f * w2) for x1, x2, w1, w2 in ld.dists]
-        return SpanLoads(tuple(pts), tuple(dst))
+            trq += [(x1, x2, f * m1, f * m2) for x1, x2, m1, m2 in ld.torques]
+        return SpanLoads(tuple(pts), tuple(dst), tuple(trq))
 
     def resultant(self) -> np.ndarray:
         """Force and moment (6,) of all loads, reduced to the start of the flexible length (x = 0)."""
@@ -71,10 +84,13 @@ class SpanLoads:
                 p = w * (h / 2.0)
                 r[:3] += p
                 r[3:] += np.cross([xc, 0.0, 0.0], p)
+        for x1, x2, m1, m2 in self.torques:
+            r[3] += 0.5 * (m1 + m2) * (x2 - x1)
         return r
 
     def breakpoints(self) -> list[float]:
-        return [x for x, _ in self.points] + [x for d in self.dists for x in d[:2]]
+        return ([x for x, _ in self.points] + [x for d in self.dists for x in d[:2]]
+                + [x for d in self.torques for x in d[:2]])
 
 
 @dataclass
@@ -150,7 +166,15 @@ def integrate(length: float, flex: SectionFlex, loads: SpanLoads, s_start, y_sta
         F = FP[k]
         for c in range(3):                                   # N' = -wx, Vy' = -wy, Vz' = -wz
             F[c, :3] = (s[c], -wa[c], -ws[c] / 2.0)
-        F[3, 0] = s[3]                                       # T' = 0
+        F[3, 0] = s[3]                                       # T' = 0 without a distributed torque
+        if loads.torques:                                    # T' = -m
+            ta = ts = 0.0
+            for x1, x2, m1, m2 in loads.torques:
+                if x1 <= a and b <= x2:
+                    slope = (m2 - m1) / (x2 - x1)
+                    ta += m1 + slope * (a - x1)
+                    ts += slope
+            F[3, 1:3] = (-ta, -ts / 2.0)
         F[4] = (s[4], s[2], -wa[2] / 2.0, -ws[2] / 6.0)      # My' = +Vz
         F[5] = (s[5], -s[1], wa[1] / 2.0, ws[1] / 6.0)       # Mz' = -Vy
         D = DP[k]

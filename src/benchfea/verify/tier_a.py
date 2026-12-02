@@ -11,10 +11,14 @@ member, a continuous beam, a beam-column), with
 * first-order analysis with or without shear deformation, and second-order analysis when the axial
   force is piecewise constant (no axial line load) -- without shear deformation, because the oracle
   refuses to choose between the Engesser and Haringx shear forces (docs/CROSSCHECK.md 6.2),
-* stiffness reduction with a given tau_b.
+* stiffness reduction with a given tau_b,
+* torsion with restrained warping (``analysis.torsion = "warping"``): the torsion of the line is then the
+  four-state boundary value problem of ``oracle.TorsionLine`` (twist, rate of twist, bimoment, torque), with
+  the warping condition of every member end from the joint rule; compared at the nodes and at every result
+  station, including the rate of twist, the bimoment and the two parts of the torque.
 
 The line is turned into two ``oracle.Beam`` problems (local x-y and x-z planes) and two ``oracle.Bar``
-problems (axial, torsion) from the load definitions (``crosscheck.prepare``: no solver code), solved by
+problems (axial, torsion; or the torsion line) from the load definitions (``crosscheck.prepare``: no solver code), solved by
 ``scipy.integrate.solve_bvp`` and compared with the engine at every node and result station.  The
 oracle shares no stiffness matrix, shape function or fixed-end force with the engine.  Targets produced
 this way are "derived here"; they are not attributed to any book.
@@ -30,7 +34,9 @@ import numpy as np
 
 from ..crosscheck.prepare import prepare
 from ..model import RIGID
-from ..oracle import Bar, Beam, OracleError
+from ..crosscheck.warping import warping_conditions
+from ..oracle import Bar, Beam, OracleError, TorsionLine
+from ..oracle.torsion import MAX_KL
 from .policy import POLICY
 from .record import TierResult
 
@@ -224,14 +230,64 @@ def solve_line(model, line, cid, tol=1e-10):
                     if w1[0] or w2[0]:
                         b.dist(x0 + x1, x0 + x2, w1[0], w2[0])
                         loaded = True
+            else:
+                for m1, m2, x1, x2 in m.torques:
+                    b.dist(x0 + x1, x0 + x2, m1, m2)
+                    loaded = True
         if not any_support:
             if loaded:
                 raise NotRepresentable("axial / torsional load without a support in that direction")
             return None
         return b.solve(tol)
 
+    def warping_line():
+        """The torsion of the line with restrained warping (``analysis.torsion = "warping"``): the
+        four-state torsion line of the oracle, with the warping condition of every member end resolved by
+        the joint rule as re-implemented in ``crosscheck.warping`` (no solver code)."""
+        conds = warping_conditions(model)
+        ecw = lambda m: m.ECw if (m.id, "i") in conds else 0.0
+        kl = max((L * float(np.sqrt(m.G * m.J / m.ECw)) for _, _, m in spans if (m.id, "i") in conds), default=0.0)
+        if kl > MAX_KL:
+            raise NotRepresentable(f"warping torsion with k L = {kl:.3g}: beyond the range the torsion oracle "
+                                   f"resolves (k L <= {MAX_KL:g})")
+        t = TorsionLine(L, pw(lambda m: m.G * m.J), pw(ecw))
+        any_support = loaded = False
+        for n in nodes:
+            v = support_value(n, 3)
+            if v is not None:
+                t.support(s[n], twist=v, rotation=local(p.prescribed, n, 3))
+                any_support = True
+            f = local(p.load, n, 3)
+            if f:
+                t.point(s[n], f)
+                loaded = True
+        for x0, _, m in spans:
+            for kind, vec, x in m.points:
+                if kind == "moment" and vec[0]:
+                    t.point(x0 + x, vec[0])
+                    loaded = True
+            for m1, m2, x1, x2 in m.torques:
+                t.dist(x0 + x1, x0 + x2, m1, m2)
+                loaded = True
+        for mid in line["members"]:
+            m = model.members[mid]
+            for end, node, side in (("i", m.i, +1), ("j", m.j, -1)):
+                c = conds.get((mid, end))
+                if c is not None and c[0] != "continuous":
+                    t.warping(s[node], c[0], side=side)
+        if not any_support:
+            if loaded:
+                raise NotRepresentable("axial / torsional load without a support in that direction")
+            return None, conds
+        return t.solve(tol), conds
+
     axial = bar(0, lambda m: m.E * m.A, False)
-    torsion = bar(3, lambda m: m.G * m.J, True)
+    warping = None
+    if getattr(model.analysis, "torsion", "uniform") == "warping" and warping_conditions(model):
+        warping, w_conds = warping_line()
+        torsion = None
+    else:
+        torsion = bar(3, lambda m: m.G * m.J, True)
     # ---- axial force for the second-order bending problems
     n_spec = 0.0
     if second and axial is not None:
@@ -271,16 +327,26 @@ def solve_line(model, line, cid, tol=1e-10):
     out = {
         "u": (lambda x, side=-1: axial.u(x, side) / al) if axial else zero,
         "v": lambda x, side=-1: xy.v(x, side) / al, "w": lambda x, side=-1: xz.v(x, side) / al,
-        "tx": (lambda x, side=-1: torsion.u(x, side) / al) if torsion else zero,
+        "tx": (lambda x, side=-1: torsion.u(x, side) / al) if torsion else (
+            (lambda x, side=-1: warping.phi(x, side) / al) if warping else zero),
         "ty": lambda x, side=-1: xz.theta(x, side) / al, "tz": lambda x, side=-1: xy.theta(x, side) / al,
         "N": (lambda x, side=-1: axial.N(x, side) / al) if axial else zero,
         "Vy": lambda x, side=-1: xy.Q(x, side) / al, "Vz": lambda x, side=-1: xz.Q(x, side) / al,
-        "T": (lambda x, side=-1: torsion.N(x, side) / al) if torsion else zero,
+        "T": (lambda x, side=-1: torsion.N(x, side) / al) if torsion else (
+            (lambda x, side=-1: warping.T(x, side) / al) if warping else zero),
         "My": lambda x, side=-1: xz.M(x, side) / al, "Mz": lambda x, side=-1: xy.M(x, side) / al,
         "residuals": {"xy": xy.rms_residual, "xz": xz.rms_residual,
                       "axial": axial.rms_residual if axial else None,
-                      "torsion": torsion.rms_residual if torsion else None},
+                      "torsion": torsion.rms_residual if torsion else (warping.rms_residual if warping else None)},
     }
+    if warping:
+        out["warping"] = {
+            "psi": lambda x, side=-1: warping.psi(x, side) / al, "B": lambda x, side=-1: warping.B(x, side) / al,
+            "Tsv": lambda x, side=-1: warping.Tsv(x, side) / al, "Tw": lambda x, side=-1: warping.Tw(x, side) / al,
+            "conditions": w_conds, "solution": warping,
+            # size of the bimoment that the torques of the line give: T min(L, 1/k)
+            "length": min([L] + [1.0 / float(np.sqrt(m.G * m.J / m.ECw)) for _, _, m in spans
+                                 if (m.id, "i") in w_conds])}
     reactions = {}
     for n in nodes:
         if n not in model.supports:
@@ -297,6 +363,8 @@ def solve_line(model, line, cid, tol=1e-10):
             r[0] = get(axial)
         if torsion and get(torsion) is not None:
             r[3] = get(torsion)
+        if warping and get(warping) is not None:
+            r[3] = get(warping)
         if get(xy) is not None:
             r[1], r[5] = get(xy)
         if get(xz) is not None:
@@ -377,12 +445,56 @@ def _compare(model, line, cid, cres, sol) -> dict:
                 e = float(mr.displacements[k, a])
                 rows.append(("translation", f"member {mid} station {k} (x = {float(x):.6g} mm) u{'xyz'[a]}",
                              e, oracle(name, e)))
+            tr = getattr(mr, "torsion", None)
+            if tr is not None and "warping" in sol:
+                wsol = sol["warping"]
+
+                def oracle_w(f, engine):
+                    o = f(xx, side)
+                    if interior:
+                        other = f(xx, -side)
+                        if other != o and abs(engine - other) < abs(engine - o):
+                            return other
+                    return o
+                here = f"member {mid} station {k} (x = {float(x):.6g} mm)"
+                e = float(tr.rx[k])
+                rows.append(("rotation", f"{here} twist rx", e, oracle_w(sol["tx"], e)))
+                for kind, name, arr in (("rate of twist", "psi", tr.psi), ("bimoment", "B", tr.B),
+                                        ("moment", "Tsv", tr.Tsv), ("moment", "Tw", tr.Tw)):
+                    e = float(arr[k])
+                    rows.append((kind, f"{here} {name}", e, oracle_w(wsol[name], e)))
+    if "warping" in sol:
+        # the warping condition the engine resolved for every member end, against the rule
+        for mid in line["members"]:
+            tr = getattr(cres.members[mid], "torsion", None)
+            mine = tuple(sol["warping"]["conditions"].get((mid, e), (None,))[0] for e in "ij")
+            theirs = tuple(tr.warping) if tr is not None else (None, None)
+            if mine != theirs:
+                rows.append(("warping condition", f"member {mid}: the engine resolved {theirs}, the rule gives {mine}",
+                             1.0, 0.0))
     scale = {}
     for kind in ("translation", "rotation", "force", "moment"):
         vals = [abs(v) for kd, _, e, o in rows if kd == kind for v in (e, o)]
         scale[kind] = max(vals, default=0.0)
+    if "warping" in sol or any(pm.torques for pm in prob["p"].members.values()):
+        # "largest value of the same kind along the member line": with a torque line load or warping torsion
+        # the twist between the nodes belongs to it (a member held at both ends twists only in between, and
+        # the node twists alone would leave round-off as the scale).  Taken from the oracle at the stations.
+        # Models without these features keep the scale they always had.
+        for mid in line["members"]:
+            x0 = s[model.members[mid].i]
+            for x in cres.members[mid].x:
+                scale["rotation"] = max(scale["rotation"], abs(sol["tx"](min(max(x0 + float(x), 0.0), L), -1)))
     scale["rotation"] = max(scale["rotation"], scale["translation"] / L)
     scale["moment"] = max(scale["moment"], 1e-3 * scale["force"] * L)
+    if "warping" in sol:
+        # rate of twist: at least the largest rotation over the length of the line; bimoment: at least the
+        # largest torque of the line times min(L, 1/k), the bimoment such a torque produces at a restrained end
+        torque = max([abs(v) for _, where, e, o in rows if where.endswith(" T") for v in (e, o)], default=0.0)
+        for kind, floor in (("rate of twist", scale["rotation"] / L), ("bimoment", torque * sol["warping"]["length"])):
+            vals = [abs(v) for kd, _, e, o in rows if kd == kind for v in (e, o)]
+            scale[kind] = max(max(vals, default=0.0), floor)
+        scale["warping condition"] = 1.0
     worst = {}
     for kind, where, e, o in rows:
         sc = scale[kind]

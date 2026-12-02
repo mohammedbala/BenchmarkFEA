@@ -1,0 +1,99 @@
+{
+ "id": "ex-7-6-quarter-point-torque-twist",
+ "title": "Torque at the quarter point of a shaft held at both ends: angle of twist, warping free and warping fixed",
+ "tier": "B",
+ "source": {
+  "work": "McGuire, W., Gallagher, R. H., Ziemian, R. D., Matrix Structural Analysis",
+  "edition": "2nd edition (copyright 2014 R. D. Ziemian)",
+  "location": "Example 7.6, figure of theta_x (GJ / TL)",
+  "pages": "p. 194",
+  "notes": "input data and targets read on the cited pages; nothing of the source is reproduced"
+ },
+ "basis": "published",
+ "analysis": "Torsion with restrained warping (analysis.torsion = 'warping'; input format 1.1). The source prints only J and Cw of the shapes; A, Iy, Iz are placeholders that do not enter the torsion of a straight member (A = 20 in^2, I = 100 in^4). E = 29,000 ksi, nu = 0.3, so G = E / 2.6 as in the source's alpha. Members along +X; the source's angle of twist is the member's rx, its rate of twist is psi, T_sv is G J psi. The engine's member is the exact solution of the torsion equation with warping (docs/THEORY.md 18); the source uses an approximate element (cubic twist; it says so on p. 191). W14x68 (J = 3.02 in^4, Cw = 5380 in^6), L = 136 in, twist prevented at both ends; torque T at the quarter point (L/4 from the left end). Two members in one model: 'free' with warping free at both ends, 'fixed' with warping fixed at both ends. Numeric instance T = 100 kip in. The source's values are those of four elements with a cubic twist. Targets: the twist labels of the first figure, whose axis is marked theta_x (GJ / TL): warping free 0.139, 0.164, 0.101 and warping fixed 0.033, 0.038, 0.015 at L/4, L/2, 3L/4; entered as printed, times T L / GJ with L = 136 in.",
+ "targets": [
+  {
+   "extract": "memberStation",
+   "member": "free",
+   "quantity": "rx",
+   "relative": 0.25,
+   "value": 0.05612057547385249,
+   "unit": "rad",
+   "tolerance": {
+    "rel": 0.003597122302158273
+   },
+   "precisionNote": "printed \".139\" x 0.40374514729390276 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; theta_x GJ / (T L) at 0.25 L, warping free",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "memberStation",
+   "member": "free",
+   "quantity": "rx",
+   "relative": 0.5,
+   "value": 0.06621420415620005,
+   "unit": "rad",
+   "tolerance": {
+    "rel": 0.003048780487804878
+   },
+   "precisionNote": "printed \".164\" x 0.40374514729390276 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; theta_x GJ / (T L) at 0.5 L, warping free",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "memberStation",
+   "member": "free",
+   "quantity": "rx",
+   "relative": 0.75,
+   "value": 0.04077825987668418,
+   "unit": "rad",
+   "tolerance": {
+    "rel": 0.0049504950495049506
+   },
+   "precisionNote": "printed \".101\" x 0.40374514729390276 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; theta_x GJ / (T L) at 0.75 L, warping free",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "memberStation",
+   "member": "fixed",
+   "quantity": "rx",
+   "relative": 0.25,
+   "value": 0.013323589860698792,
+   "unit": "rad",
+   "tolerance": {
+    "rel": 0.015151515151515152
+   },
+   "precisionNote": "printed \".033\" x 0.40374514729390276 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; theta_x GJ / (T L) at 0.25 L, warping fixed",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "memberStation",
+   "member": "fixed",
+   "quantity": "rx",
+   "relative": 0.5,
+   "value": 0.015342315597168305,
+   "unit": "rad",
+   "tolerance": {
+    "rel": 0.013157894736842106
+   },
+   "precisionNote": "printed \".038\" x 0.40374514729390276 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; theta_x GJ / (T L) at 0.5 L, warping fixed",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "memberStation",
+   "member": "fixed",
+   "quantity": "rx",
+   "relative": 0.75,
+   "value": 0.006056177209408541,
+   "unit": "rad",
+   "tolerance": {
+    "rel": 0.03333333333333333
+   },
+   "precisionNote": "printed \".015\" x 0.40374514729390276 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; theta_x GJ / (T L) at 0.75 L, warping fixed",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  }
+ ],
+ "status": "quarantined",
+ "quarantine": {
+  "diagnosis": "All 6 targets missed by a factor of about 4: engine theta_x GJ / (T L) = 0.03449, 0.04053, 0.02504 (warping free) and 0.00817, 0.00946, 0.00382 (warping fixed) at L/4, L/2, 3L/4, against the printed 0.139, 0.164, 0.101 and 0.033, 0.038, 0.015; printed / engine = 4.03, 4.05, 4.03, 4.04, 4.02, 3.92. The T_sv / T labels of the same example reproduce (problem ex-7-6-quarter-point-torque-st-venant), and they exclude the printed twists under the printed normalisation: T_sv = G J theta' lies between 0.163 T and 0.088 T on the first quarter of the length, so theta_x (L/4) GJ / (T L) lies between 0.022 and 0.041 - not 0.139. A twist axis normalised by the element length L/4 of the source's four-element model instead of L would explain a factor of exactly 4: the engine's values times 4 are 0.1380, 0.1621, 0.1001 and 0.0327, 0.0378, 0.0153, which reproduces the three warping-fixed labels but still differs from the three warping-free labels by 0.7 to 1.2 % (more than half a unit of their last digit); four cubic members give the same values as the exact member to four digits (verification/derive/mgz_warping_diagnosis.py), so the approximation of the source does not explain that remainder. The normalisation of the figure is not resolved; the labels are entered as printed and nothing is rescaled to make them agree."
+ },
+ "limitsNote": "Torque inside a member and warping-fixed ends: tier C cannot represent the model (docs/CROSSCHECK.md 3.6)."
+}

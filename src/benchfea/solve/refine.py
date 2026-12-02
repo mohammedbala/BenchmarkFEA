@@ -37,6 +37,7 @@ class Mesh:
     pieces: dict                          # original member id -> list of piece ids (start to end)
     bounds: dict                          # original member id -> np.ndarray of piece boundaries (x from the start)
     n_nodes: int                          # number of original nodes
+    warping: object = None                # warping.WarpingMap of the refined model (set by the solver that uses it)
 
     @property
     def n_dof_base(self) -> int:
@@ -71,7 +72,8 @@ def refine(model, divisions: dict | int = 1, unsplit=()) -> Mesh:
                 pid, m.type, nid[k], nid[k + 1], m.section, m.material,
                 m.start + b[k] * ex, m.start + b[k + 1] * ex, float(b[k + 1] - b[k]), m.R,
                 m.offset_i if first else zero, m.offset_j if last else zero,
-                tuple(m.k_end_i) if first else RIGID6, tuple(m.k_end_j) if last else RIGID6)
+                tuple(m.k_end_i) if first else RIGID6, tuple(m.k_end_j) if last else RIGID6,
+                m.warping_i if first else "auto", m.warping_j if last else "auto")
         pieces[mid], bounds[mid] = ids, b
     refined = dataclasses.replace(model, nodes=nodes, members=members, defaults_used=[], warnings=[])
     return Mesh(refined, model, pieces, bounds, len(model.nodes))
@@ -90,6 +92,15 @@ def split_loads(mesh: Mesh, loads: LoadSet) -> LoadSet:
         L = float(b[-1])
         pts = {pid: [] for pid in ids}
         dst = {pid: [] for pid in ids}
+        trq = {pid: [] for pid in ids}
+        for x1, x2, m1, m2 in span.torques:
+            if not x2 > x1:
+                continue
+            for k, pid in enumerate(ids):
+                a, c = b[k], b[k + 1]
+                if x1 <= a and c <= x2:
+                    trq[pid].append((0.0, float(c - a), m1 + (m2 - m1) * ((a - x1) / (x2 - x1)),
+                                     m1 + (m2 - m1) * ((c - x1) / (x2 - x1))))
         for x, f in span.points:
             x = min(max(float(x), 0.0), L)
             k = int(np.argmin(np.abs(b - x)))                # load positions are piece boundaries
@@ -107,8 +118,8 @@ def split_loads(mesh: Mesh, loads: LoadSet) -> LoadSet:
                     dst[pid].append((0.0, float(c - a), w1 + (w2 - w1) * ((a - x1) / (x2 - x1)),
                                      w1 + (w2 - w1) * ((c - x1) / (x2 - x1))))
         for pid in ids:
-            if pts[pid] or dst[pid]:
-                out.member[pid] = SpanLoads(tuple(pts[pid]), tuple(dst[pid]))
+            if pts[pid] or dst[pid] or trq[pid]:
+                out.member[pid] = SpanLoads(tuple(pts[pid]), tuple(dst[pid]), tuple(trq[pid]))
     return out
 
 

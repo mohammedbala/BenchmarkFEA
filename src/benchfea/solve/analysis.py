@@ -29,6 +29,7 @@ from .element import MemberElement, build_element
 from .errors import NOT_IMPLEMENTED, ModelRefused
 from .loads import LoadSet, applied_resultant, case_loads, combine, member_load_positions
 from .system import Structure
+from .warping import resolve
 
 __all__ = ["analyze", "LinearAnalysis", "ANALYSIS_TYPES", "station_layout", "unsupported_features"]
 
@@ -70,11 +71,13 @@ def unsupported_features(model) -> list[Problem]:
 class LinearAnalysis:
     """Elements, structure and the factorised elastic stiffness of a model; solves load sets."""
 
-    def __init__(self, model, elements: dict[str, MemberElement] | None = None):
+    def __init__(self, model, elements: dict[str, MemberElement] | None = None, warping=None):
         self.model = model
-        self.elements = elements if elements is not None else {mid: build_element(model, m)
-                                                               for mid, m in model.members.items()}
-        self.structure = Structure(model, self.elements)
+        #: resolved warping conditions (``warping.WarpingMap``; inactive with uniform torsion)
+        self.warping = warping if warping is not None else resolve(model)
+        self.elements = elements if elements is not None else {
+            mid: build_element(model, m, warp=self.warping.spec(mid)) for mid, m in model.members.items()}
+        self.structure = Structure(model, self.elements, self.warping.n)
         self.K_members = self.structure.assemble()
         self.K = self.K_members.copy()
         self.K[np.diag_indices(self.structure.n)] += self.structure.spring
@@ -108,16 +111,17 @@ class LinearAnalysis:
 
     def load_vector(self, loads: LoadSet) -> np.ndarray:
         """Nodal loads + equivalent nodal loads of the member loads (n,)."""
-        F = loads.nodal.copy()
+        F = self.structure.pad(loads.nodal)
         for mid, span in loads.member.items():
             e = self.elements[mid]
-            F[e.dofs] += e.equivalent_nodal_loads(span)
+            F[e.xdofs] += e.equivalent_loads_x(span)
         return F
 
     def recover(self, u: np.ndarray, loads: LoadSet) -> dict:
         from .beam import SpanLoads
         empty = SpanLoads()
-        return {mid: e.recover(u[e.dofs], loads.member.get(mid, empty), self.stations[mid])
+        return {mid: (e.recover(u[e.dofs], loads.member.get(mid, empty), self.stations[mid]) if not len(e.wdofs)
+                      else e.recover(u[e.dofs], loads.member.get(mid, empty), self.stations[mid], u[e.wdofs]))
                 for mid, e in self.elements.items()}
 
     def solve_loads(self, loads: LoadSet):
@@ -137,10 +141,33 @@ class LinearAnalysis:
         """Package one solution in the shared result structure."""
         members = {mid: MemberResult(r.end_forces, r.x, r.forces, r.displacements[:, :3].copy(),
                                      active=self.elements[mid].active) for mid, r in rec.items()}
-        return CombinationResult(combination.id, combination.analysis_type, sol.u.reshape(-1, 6).copy(),
-                                 sol.reactions.reshape(-1, 6).copy(), members,
+        n6 = self.structure.n6
+        if self.warping.active:
+            kw = {**warping_results(self.warping, members, {mid: r.torsion for mid, r in rec.items()}), **kw}
+        return CombinationResult(combination.id, combination.analysis_type, sol.u[:n6].reshape(-1, 6).copy(),
+                                 sol.reactions[:n6].reshape(-1, 6).copy(), members,
                                  invariants=self.checks(loads, sol, rec),
-                                 constraint_forces=sol.constraint_forces.reshape(-1, 6).copy(), **kw)
+                                 constraint_forces=sol.constraint_forces[:n6].reshape(-1, 6).copy(), **kw)
+
+
+def warping_results(wmap, members: dict, torsion: dict, scale: float = 1.0) -> dict:
+    """Attach the torsion results to ``members`` (in place) and return the combination-level entries
+    ``torsion`` (why the other members keep uniform torsion) and ``bimoment_reactions``."""
+    for mid, t in torsion.items():
+        if t is None:
+            continue
+        if scale != 1.0:
+            t = t.scaled(scale)
+        ends = [wmap.ends[(mid, e)] for e in ("i", "j")]
+        t.partners = tuple(None if w.partner is None else f"{w.partner[0]}:{w.partner[1]}" for w in ends)
+        t.sources = tuple("support" if w.source.startswith("support:") else w.source for w in ends)
+        members[mid].torsion = t
+    reactions = {}
+    for nid, ends in wmap.support_ends().items():
+        reactions[nid] = {f"{mid}:{e}": float(members[mid].torsion.end_bimoments[0 if e == "i" else 1])
+                          for mid, e in ends if members[mid].torsion is not None}
+    return {"torsion": {"uniform": {mid: why for mid, (ok, why) in wmap.capable.items() if not ok}},
+            "bimoment_reactions": reactions}
 
 
 def _nonlinear(la: LinearAnalysis):

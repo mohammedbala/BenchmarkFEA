@@ -18,6 +18,10 @@ Conventions (docs/CONVENTIONS.md is authoritative):
 * ``MemberResult.forces`` (n, 6) = ``N, Vy, Vz, T, My, Mz`` at the stations:
   stress resultants on the cross-section face with outward normal +x.  Hence
   ``forces[-1] == end_forces[6:]`` and ``forces[0] == -end_forces[:6]``.
+* ``MemberResult.torsion`` (only with ``analysis.torsion = "warping"``, for members whose torsion can
+  include warping): ``psi`` = d(twist)/dx, bimoment ``B = E Cw psi'``, St. Venant torque
+  ``Tsv = G J psi``, warping torque ``Tw = -dB/dx``; the station torque is ``T = Tsv + Tw``.  The end
+  bimoments are the actions on the member that work on psi: ``(-B(0), B(L))``.
 """
 from __future__ import annotations
 
@@ -28,8 +32,14 @@ import numpy as np
 
 OUTPUT_FORMAT = "benchfea-results"
 OUTPUT_VERSION = "1.0.0"
+#: version written when the analysis used ``analysis.torsion = "warping"`` (additive: the torsion entries of
+#: the members and ``bimomentReactions``); every other document is written as 1.0.0, unchanged
+OUTPUT_VERSION_WARPING = "1.1.0"
 DESIGN_OUTPUT_FORMAT = "benchfea-design"
 DESIGN_OUTPUT_VERSION = "1.0.0"
+#: version written when the analysis used ``analysis.torsion = "warping"`` (additive: the torsion entries of
+#: the members and ``bimomentReactions``); every other document is written as 1.0.0, unchanged
+OUTPUT_VERSION_WARPING = "1.1.0"
 
 NODE_DISPLACEMENTS = ("ux", "uy", "uz", "rx", "ry", "rz")
 NODE_FORCES = ("Fx", "Fy", "Fz", "Mx", "My", "Mz")
@@ -40,12 +50,35 @@ _STATION_DIMS = ("force", "force", "force", "moment", "moment", "moment")
 
 
 @dataclass
+class TorsionResult:
+    """Torsion of one member whose torsion can include warping (``analysis.torsion = "warping"``).
+    Arrays are at the stations of the member (same positions and sides as ``MemberResult.x``)."""
+    warping: tuple                    # resolved warping condition at (i, j): "free" | "fixed" | "continuous"
+    GJ: float                         # G J used, N mm^2 (stiffness reduction included)
+    ECw: float                        # E Cw used, N mm^4
+    rx: np.ndarray                    # (n,) twist of the member axis about local x, rad
+    psi: np.ndarray                   # (n,) rate of twist d(rx)/dx, rad/mm
+    B: np.ndarray                     # (n,) bimoment E Cw psi', N mm^2
+    Tsv: np.ndarray                   # (n,) St. Venant torque G J psi, N mm
+    Tw: np.ndarray                    # (n,) warping torque -dB/dx, N mm      (forces[:, 3] = Tsv + Tw)
+    end_bimoments: np.ndarray         # (2,) actions on the member working on psi at i and j: (-B(0), B(L))
+    partners: tuple = (None, None)    # "member:end" each end is continuous with, else None
+    sources: tuple = ("", "")         # where each end condition comes from (member / support / auto: why)
+
+    def scaled(self, a: float) -> "TorsionResult":
+        """The same result divided by ``a`` (second-order analyses run at alpha x the loads)."""
+        return TorsionResult(self.warping, self.GJ, self.ECw, self.rx / a, self.psi / a, self.B / a, self.Tsv / a,
+                             self.Tw / a, self.end_bimoments / a, self.partners, self.sources)
+
+
+@dataclass
 class MemberResult:
     end_forces: np.ndarray            # (12,) local, on the member, end i then end j
     x: np.ndarray                     # (n,) station positions from the flexible start, mm
     forces: np.ndarray                # (n, 6) N, Vy, Vz, T, My, Mz
     displacements: np.ndarray         # (n, 3) total displacement of the member axis, LOCAL ux, uy, uz
     active: bool = True               # False: tension/compression-only member switched off
+    torsion: TorsionResult | None = None      # None: uniform (St. Venant) torsion
 
 
 @dataclass
@@ -87,6 +120,10 @@ class CombinationResult:
     # "secondOrder" {iterations, converged, tolerance, history[], subdivisions{member: pieces}, ...},
     # "activeSet" {iterations, slack[], history[]}, "stiffnessReduction", "notionalLoads"
     solver: dict = field(default_factory=dict)
+    # analysis.torsion = "warping" only:
+    torsion: dict | None = None       # {"uniform": {member id: reason it keeps uniform torsion}}; None = option off
+    bimoment_reactions: dict = field(default_factory=dict)    # node -> {"member:end": bimoment BY the warping-fixed
+    #                                                           support ON that member end, N mm^2}
 
 
 @dataclass
@@ -168,10 +205,13 @@ class Results:
         def cols(arr, dims):
             return [[float(u.from_internal(v, d)) for v, d in zip(row, dims)] for row in arr]
 
+        warping = any(c.torsion is not None for c in self.combinations.values())
         out: dict[str, Any] = {
-            "format": OUTPUT_FORMAT, "formatVersion": OUTPUT_VERSION, "engineVersion": self.engine_version,
+            "format": OUTPUT_FORMAT, "formatVersion": OUTPUT_VERSION_WARPING if warping else OUTPUT_VERSION,
+            "engineVersion": self.engine_version,
             "model": self.model_name, "units": u.to_dict(),
-            "unitLabels": {d: u.label(d) for d in ("length", "rotation", "force", "moment")},
+            "unitLabels": {d: u.label(d) for d in ("length", "rotation", "force", "moment")
+                           + (("rotation/length", "moment*length") if warping else ())},
             "conventions": {"verticalAxis": model.vertical_axis},
             "combinations": {}, "buckling": {}, "envelopes": {},
             "defaultsUsed": [x.to_dict() for x in self.defaults_used],
@@ -201,6 +241,28 @@ class Results:
                                "checks": [vars(ch) for ch in c.invariants.checks]},
                 "warnings": list(c.warnings),
             }
+            if c.torsion is not None:
+                doc = out["combinations"][cid]
+                for mid, m in c.members.items():
+                    t = m.torsion
+                    if t is None:
+                        doc["members"][mid]["torsion"] = {
+                            "theory": "uniform", "reason": c.torsion.get("uniform", {}).get(mid, "")}
+                        continue
+                    doc["members"][mid]["torsion"] = {
+                        "theory": "warping", "warping": dict(zip("ij", t.warping)),
+                        "continuousWith": dict(zip("ij", t.partners)), "source": dict(zip("ij", t.sources)),
+                        "GJ": float(u.from_internal(t.GJ, "force*length^2")),
+                        "ECw": float(u.from_internal(t.ECw, "force*length^4")),
+                        "endBimoments": {e: float(u.from_internal(v, "moment*length"))
+                                         for e, v in zip("ij", t.end_bimoments)}}
+                    st = doc["members"][mid]["stations"]
+                    for name, arr, dim in (("rx", t.rx, "rotation"), ("psi", t.psi, "rotation/length"),
+                                           ("B", t.B, "moment*length"), ("Tsv", t.Tsv, "moment"), ("Tw", t.Tw, "moment")):
+                        st[name] = [float(u.from_internal(v, dim)) for v in arr]
+                doc["bimomentReactions"] = {
+                    nid: {k: float(u.from_internal(v, "moment*length")) for k, v in ends.items()}
+                    for nid, ends in c.bimoment_reactions.items()}
             if c.solver:
                 out["combinations"][cid]["solver"] = c.solver
             if c.constraint_forces is not None:

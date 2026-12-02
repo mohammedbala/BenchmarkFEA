@@ -1,0 +1,34 @@
+{
+  "formatVersion": "1.1.0",
+  "name": "two-span beam with warping torsion",
+  "units": {"force": "kN", "length": "m"},
+  "conventions": {"verticalAxis": "Z"},
+  "nodes": {
+    "A": {"x": 0, "y": 0, "z": 0},
+    "B": {"x": 4, "y": 0, "z": 0},
+    "C": {"x": 8, "y": 0, "z": 0}
+  },
+  "supports": {
+    "A": {"type": "fixed", "warping": "fixed"},
+    "B": {"dofs": {"uz": "fixed"}},
+    "C": {"type": "pinned", "dofs": {"rx": "fixed"}}
+  },
+  "materials": {"S": {"E": 2e8, "G": 7.7e7, "Fy": 345000}},
+  "sections": {
+    "I": {"type": "I", "d": 0.3, "bf": 0.15, "tf": 0.01, "tw": 0.007},
+    "P": {"type": "properties", "A": 0.005, "Iy": 1e-5, "Iz": 8e-5, "J": 2e-7, "Cw": 1.2e-7}
+  },
+  "members": {
+    "M1": {"i": "A", "j": "B", "section": "I", "material": "S"},
+    "M2": {"i": "B", "j": "C", "section": "I", "material": "S", "warping": {"j": "free"}}
+  },
+  "loadCases": {
+    "D": {"loads": [
+      {"type": "memberTorque", "member": "M1", "m1": 0.35},
+      {"type": "memberTorque", "member": "M2", "m1": 0.35, "m2": 0.1, "start": 0.0, "end": 0.5},
+      {"type": "memberDistributed", "member": "M1", "direction": "Z", "w1": -5.0}
+    ]}
+  },
+  "combinations": {"C1": {"factors": {"D": 1.0}}},
+  "analysis": {"torsion": "warping"}
+}

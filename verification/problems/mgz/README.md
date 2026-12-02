@@ -14,12 +14,12 @@ tolerances stated, and the other tiers that apply to the model did not disagree
 
 | | number |
 |---|---|
-| problems encoded | 46 |
-| active - every target within the tolerance policy, no tier disagreeing | 22 |
-| quarantined - with a written diagnosis in `problem.json` | 24 |
+| problems encoded | 51 |
+| active - every target within the tolerance policy, no tier disagreeing | 24 |
+| quarantined - with a written diagnosis in `problem.json` | 27 |
 | examples of the book not encoded (not applicable, excluded, nothing to compare) | listed below |
 
-Of the 24 quarantined problems:
+Of the 27 quarantined problems:
 
 * 18 miss one or more targets only in the last printed digit(s) (differences of 6e-5 to 6e-3) because of
   rounding, truncation or a slip in the book's hand calculation; the evidence (equilibrium not satisfied by the
@@ -35,12 +35,23 @@ Of the 24 quarantined problems:
 * 1 reproduces its targets, but the outcome depends on how a rounded input of the book is read (Example 4.15).
 * 1 misses two of eighteen stiffness coefficients in the last digit because the book prints the same coefficient
   as 17.381 and as 17.382 in two examples (Example 5.3).
+* 3 are warping-torsion problems (Examples 7.4 to 7.6; the engine's member is the exact solution of the torsion
+  equation, the book uses an approximate element with a cubic twist and says so on p. 191). Example 7.4: 13 of 14
+  targets missed by 0.3 to 6.4 % - the printed values are those of ONE cubic element, reproduced to the printed
+  digits by such an element built here for the diagnosis. Example 7.5, end twists: 1 of 6 missed (0.48 %): the
+  printed 2.08 for the W14x68 is the one-element value of Example 7.4, not a four-element value. Example 7.6,
+  twists: all 6 labels are about 4 times the computed values (3.92 to 4.05); the normalisation of that figure is
+  not resolved and nothing is rescaled. The T_sv / T labels of Examples 7.5 and 7.6 (11 targets) reproduce and
+  are two active problems. Evidence: `verification/derive/mgz_warping_diagnosis.py`.
 
-Largest differences (engine against the targets, see the index): among the 22 active problems the largest
-ratio of difference to tolerance is 0.83 and the largest relative difference 4.6e-3 (Example 2.1, a displacement
-printed as 0.72 mm, tolerance 6.9e-3). Among the quarantined problems the largest relative difference of a
+Largest differences (engine against the targets, see the index): among the 24 active problems the largest
+ratio of difference to tolerance is 0.96 (Example 7.5, T_sv / T printed as .987 against 0.98652) and the largest
+relative difference 1.6e-2 (Example 7.6, T_sv / T printed as -.025, tolerance 2e-2); among the 22 problems that
+are not warping torsion they are 0.83 and 4.6e-3 (Example 2.1, a displacement printed as 0.72 mm, tolerance
+6.9e-3). Among the quarantined problems the largest relative difference of a
 missed target is 6.1 % (Example 9.6, second-order moment at b) and the largest ratio of difference to tolerance
-is 79 (Example 9.5, second-order moments); in the 18 problems quarantined for rounding in the book the missed
+is 79 (Example 9.5, second-order moments), leaving aside the twist labels of Example 7.6 (75 %, ratio 247: a
+normalisation of the figure that is not resolved); in the 18 problems quarantined for rounding in the book the missed
 targets differ by 6e-5 to 6e-3, except the two suspected misprints (2.4 % and 2.9 %) and the reactions of
 Example 4.9 (0.4 % and 1.8 %).
 
@@ -80,6 +91,11 @@ The full verification of a problem (all tiers) is `benchfea verify verification/
    engine's exact-member result agrees within the printed precision (it does for Example 9.6, lambda = 2.20, and
    for the unbraced column of Example 9.8, 53.5 kips).
 
+7. **One problem per printed figure where an example has several.** Examples 7.5 and 7.6 each print a figure
+   of twists and a figure of T_sv / T; each figure is one problem (as Examples 9.5 and 9.6 are encoded as a
+   critical-load, a first-order and a second-order problem), so that the status of a problem is still the
+   status of all its targets (rule 4).
+
 ## Modelling conventions used in the models
 
 * **Plane problems** (x-y plane of the book) are modelled in 3D with `verticalAxis: "Y"`: the book's x, y,
@@ -96,6 +112,12 @@ The full verification of a problem (all tiers) is `benchfea verify verification/
   value for all such problems. Measured influence of the remaining axial flexibility: the targets change by less
   than 7e-7 relative between 1e8 and 1e9 mm^2 (with the areas of the real members, 4e3 mm^2, they would change by
   up to 1.8 %).
+* **Warping torsion** (Examples 7.4 to 7.6): `analysis.torsion: "warping"` (input format 1.1), members along +X,
+  sections given by their properties with the printed J and C_w; A and I are placeholders. "Fixed against
+  warping" is the member's warping condition `"fixed"`, "warping free" is `"free"`. The book's examples are
+  non-dimensional in T: a numeric torque is chosen and each printed label is multiplied by its unit (T L / GJ,
+  T / GJ, T L, T), the factor being written out in the target's `precisionNote`. None of these models can be
+  cross-checked by the foreign solvers (docs/CROSSCHECK.md 3.6).
 * **Plane stability problems** (Chapters 8, 9, 12): the out-of-plane DOFs of every node are held and
   Iy = 1000 Iz, so that no out-of-plane mode precedes the in-plane modes compared.
 * **Axial-force member in a buckling analysis** (Example 9.1): the engine treats a compressed truss member as a
@@ -152,6 +174,11 @@ tolerance" above 1 means a target is missed).
 | `ex-5-8-grid` | Example 5.8 | pp. 116-119 | Grid (plane frame loaded normal to its plane): bending and torsion | 9 | 7 | 1.0e-03 | 7.00 | quarantined |
 | `ex-5-9-portal-axially-rigid` | Example 5.9 | pp. 119-120 | Portal frame, axial deformation neglected: vertical and horizontal load | 6 | 0 | 1.6e-03 | 0.81 | active |
 | `ex-7-10-cantilever-shear-deformation` | Example 7.10 | p. 206 | End-loaded cantilever of rectangular section with shear deformation | 2 | 0 | 2.5e-04 | 0.50 | active |
+| `ex-7-4-shaft-warping-restrained` | Example 7.4 | pp. 191-192 | Shaft fixed against twist and warping at one end, torque at the free end | 14 | 13 | 6.4e-02 | 44.85 | quarantined |
+| `ex-7-5-three-shafts-st-venant-torque` | Example 7.5, figure of T_sv / T | p. 193 | Three shafts of equal weight under an end torque: St. Venant part of the torque at the free end | 3 | 0 | 4.9e-04 | 0.96 | active |
+| `ex-7-5-three-shafts-twist` | Example 7.5, figure of (theta_x / T) x 10^3 | p. 193 | Three shafts of equal weight under an end torque: end twist, warping free and warping restrained | 6 | 1 | 4.8e-03 | 1.99 | quarantined |
+| `ex-7-6-quarter-point-torque-st-venant` | Example 7.6, figure of T_sv / T | pp. 193-194 | Torque at the quarter point of a shaft held at both ends: St. Venant part of the torque, warping free and warping fixed | 8 | 0 | 1.6e-02 | 0.80 | active |
+| `ex-7-6-quarter-point-torque-twist` | Example 7.6, figure of theta_x (GJ / TL) | p. 194 | Torque at the quarter point of a shaft held at both ends: angle of twist, warping free and warping fixed | 6 | 6 | 7.5e-01 | 246.95 | quarantined |
 | `ex-8-3-beam-column-end-moments` | Example 8.3, Equation f (the member of Example 9.3) | pp. 223-224 (data: p. 249) | Pin-ended beam-column with equal end moments: midheight deflection | 1 | 0 | 5.0e-15 | 0.00 | active |
 | `ex-8-4-cantilever-beam-column` | Example 8.4, Equations e and g (the member of Example 9.4) | pp. 225-226 (data: p. 250) | Cantilever with axial and lateral end load: compression and tension | 2 | 0 | 4.7e-15 | 0.00 | active |
 | `ex-9-1-truss-critical-load` | Example 9.1, case 1 (alpha = 0), Equation d | p. 247 | Two-bar truss: elastic critical load of a bar restrained by a weak tie | 1 | 0 | 1.1e-10 | 0.00 | active |
@@ -178,7 +205,6 @@ tolerance" above 1 means a target is missed).
 | 4.15 part 1 | continuous elastic foundation (closed form 0.237 in, 554 in-kips): no foundation member |
 | 5.5 | direction cosines of a rolled member: not a quantity of the results document |
 | 7.2, 7.3, 7.9 | tapered member: prismatic members only |
-| 7.4, 7.5, 7.6 | warping (nonuniform) torsion: the engine has Saint-Venant torsion only |
 | 7.12 | circular arch by a curved element, axial deformation neglected: straight members only; a polygon of straight members would carry a discretisation error the book does not bound |
 | 8.1, 8.2, 9.1 case 2, 9.2 | large-displacement response, limit points, snap-through: the engine's second-order analysis covers the effect of axial force on flexure (P-Delta, P-delta), not large displacements |
 | 8.5, 8.6, 12.5, chapter 10 | material nonlinearity |

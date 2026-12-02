@@ -53,9 +53,9 @@ that.
 | Dynamics: natural frequencies, response spectrum, time history, seismic analysis | not available | no such analysis type in `src/benchfea/schema/` |
 | Plates, shells, walls, slabs, solids | not available; line members only | `docs/ARCHITECTURE.md` "Input format decisions" |
 | Tapered, haunched or curved members | not available; a curved member must be approximated by straight pieces, and the error of that is yours to judge | `docs/ARCHITECTURE.md` "Known limits of this layer" |
-| Warping torsion (the extra torsional stiffness of an I-section whose flanges cannot warp) | not available; torsion is uniform (St. Venant) torsion with the constant J only | `docs/THEORY.md` 1.1 |
+| Warping torsion (the extra torsional stiffness of an I-section whose flanges cannot warp) | off unless the file asks for it: by default torsion is uniform (St. Venant) torsion with the constant J only. With `analysis.torsion: "warping"` (input format 1.1) it is included for doubly symmetric I-shapes, within the limits of 1.9 | `docs/THEORY.md` 1.1, 18 |
 | Temperature loads, shrinkage, lack of fit, prestress, any initial strain | not in the input format; a temperature load is refused by validation (`schema.enum`) | `src/benchfea/schema/` |
-| Distributed moments along a member; loads applied on a rigid offset | not in the input format | `docs/ARCHITECTURE.md` "Known limits of this layer" |
+| Distributed bending moments along a member; loads applied on a rigid offset | not in the input format (a distributed torque about the member axis is: load `memberTorque`, format 1.1) | `docs/ARCHITECTURE.md` "Known limits of this layer" |
 | Supports inclined to the global axes | not available; supports and support springs act along the global X, Y, Z axes only | `docs/CONVENTIONS.md` 5 |
 | General linear constraints (for example "these two rotations are equal and opposite") | not available; only rigid links and rigid diaphragms, and a slave of one constraint cannot be the master of another | `docs/THEORY.md` 4; codes `constraint.*` in `docs/ARCHITECTURE.md` |
 | Elastic foundation along a member, soil | not available; only springs at nodes | `src/benchfea/schema/` |
@@ -239,6 +239,56 @@ the list of defaults). Defined in: `docs/THEORY.md` 1.3.
 
 ---
 
+### 1.9 Warping torsion (`analysis.torsion: "warping"`)
+
+Warping torsion is an option of input format 1.1 and is **off by default**; with it off, every
+result is the one of uniform torsion. With it on:
+
+* **Which members.** Frame members with a doubly symmetric I-section (parametric `I`; database
+  shapes W, M, S, HP) and members with a `properties` section that states Cw > 0. For a
+  `properties` section the engine cannot know the shape: it assumes that the twist centre is the
+  member axis, as it does for every section. **Channels and tees keep uniform torsion** even
+  though they have a warping constant: their shear centre is not on the member axis, and that
+  offset is ignored by the engine with either torsion theory. Closed sections and sections with
+  Cw = 0 keep uniform torsion. The results say for every member which theory was used and why.
+* **The joint rule decides the member torques, and it is a rule, not a model of the connection.**
+  Warping is transmitted only between two collinear member ends of the same section and web plane
+  (`"auto"`); at every other joint — a beam framing into a column, a change of section, members
+  at an angle — an `"auto"` end is **free to warp**, as if the connection offered no warping
+  restraint. Real connections lie between free and fixed, and the engine has no data to place
+  them. State `"fixed"` or `"free"` yourself where you know the detail; the torque a member
+  attracts in a frame can depend strongly on this choice. The resolved condition of every member
+  end is listed in the results. Defined in: `docs/THEORY.md` 18.7.
+* **A support restrains warping only when it says so** (`supports.<node>.warping: "fixed"`),
+  whatever its six DOFs are: a `fixed` support fixes the twist, not the warping.
+* **No partial warping restraint, no warping spring, no applied bimoment and no imposed warping**
+  exist in the input format.
+* **The section constant is thin-walled.** For a parametric I-shape Cw = tf·bf³·(d − tf)²/24
+  (web and fillets ignored, 1.8); for a database shape the listed Cw is used.
+* **Torsion stays first order.** In a second-order combination the bending is second order and
+  the torsion is not: the axial force does not enter the torsion equation and bending moments do
+  not couple with twist. Torsional, flexural-torsional and lateral-torsional buckling are not
+  found by the second-order or the buckling analysis, with either torsion theory (1.2, 1.3).
+  With stiffness reduction, E·Cw takes the factor 0.80 together with G·J, and no τ_b.
+  Defined in: `docs/THEORY.md` 18.9.
+* **Very short pieces.** For a member with both warping ends free and a torque applied inside
+  it, the member torsion is computed by condensing the warping unknowns out of a beam-like
+  matrix; the round-off of that step grows as 12/(kL)² (kL = L·√(GJ/ECw)). It is below 1e-9 for
+  kL above 0.003, i.e. for any member longer than a few millimetres; shorter members with such a
+  load are not refused. Defined in: `tests/test_torsion_member.py::test_condensed_limits`.
+* **Stiffness contrast.** A short member whose warping is restrained (fixed, or continuous with a
+  long member) is very stiff in torsion — of the order 3·E·Cw/L³ against G·J/L. Next to long
+  members this adds to the stiffness contrast of the model, and the refusals of 1.5
+  (`stability.mechanism` with the classification "ill-conditioned", or, in a second-order
+  combination, `stability.beyond-critical-load`) can occur for models that uniform torsion still
+  solves. Measured on one model (a 5 mm stub continuous with a 30 m member, second order, a load
+  break 0.03 mm from the joint): refused with warping, solved with uniform torsion; with the load
+  break 0.3 mm from the joint both are solved.
+* **What the option does not add.** It adds analysis results (twist, rate of twist, bimoment,
+  St. Venant and warping torque). Whether and how these enter design checks, and how results
+  with warping are verified by the tiers of section 4, is stated in sections 3 and 4 and in
+  `docs/VERIFICATION.md`; nothing in this subsection says that such results are verified.
+
 ## 2. Input format
 
 Defined in: `src/benchfea/schema/` (JSON Schema), `docs/CONVENTIONS.md`,
@@ -332,7 +382,7 @@ Defined in: `docs/ARCHITECTURE.md` "Known limits of the design checks".
 | E | E3 flexural buckling about both axes; E4 torsional buckling of doubly symmetric members (Eq. E4-2); E7 slender elements; E2 slenderness as an **advisory** note | E4 for singly symmetric and unsymmetric members; bracing offset from the shear centre; E5 single angles; E6 built-up members; buckling stress from a buckling analysis; round sections with D/t ≥ 0.45E/Fy |
 | F | F2, F3 (I-shapes, compact web, major axis); F6 (I-shapes, minor axis); F7 (rectangular hollow sections and boxes: yielding, flange and web local buckling, lateral-torsional buckling); F8 (round); Cb from Eq. F1-1 | **F4 and F5: I-shapes with noncompact or slender webs (typical plate girders)**; slender webs of boxes (Eq. F7-7); F9–F12; F13 (holes, proportions); load height (loads applied at the top flange); any shape not listed |
 | G | G2.1 (webs of I-shapes without stiffeners), G4, G5, G6 | Transverse stiffeners and tension field action (G2.2, G2.3), G2.4, G3, G7, web openings; no interaction of shear in two directions |
-| H | H1.1 and H1.2 (axial force with bending), evaluated along the member; **H3.1** (torsional strength of round and rectangular HSS) and **H3.2** (HSS: torsion neglected up to 20 % of the available torsional strength, else the interaction of Eq. H3-6) | H1.3, H2, H4; **H3.3: torsion in any member that is not an HSS (I-shapes, built-up boxes)** — see 3.4; rectangular HSS with h/t above 260 in torsion |
+| H | H1.1 and H1.2 (axial force with bending), evaluated along the member; **H3.1** (torsional strength of round and rectangular HSS) and **H3.2** (HSS: torsion neglected up to 20 % of the available torsional strength, else the interaction of Eq. H3-6) | H1.3, H2, H4; **H3.3: torsion in any member that is not an HSS (I-shapes, built-up boxes)** — see 3.4, with either torsion option of the analysis; rectangular HSS with h/t above 260 in torsion |
 | L | deflection of a member relative to the line through its ends, against limits **you give** | AISC 360-22 sets no deflection limit; no drift check; members with a free end are `notChecked` |
 | C, App. 7, App. 8 | the analysis options of C2 (second order, stiffness reduction of C2.3, notional loads of Eq. C2-1) are in the analysis; warnings about inconsistent settings | The amplifiers B1 and B2 of Appendix 8 are **never applied**. The effective length method of Appendix 7 is not automated: K factors are inputs and are never computed or changed |
 | J, K | — | **No connection design of any kind**: bolts, welds, block shear, bearing, gussets, base plates, column web panel zones, concentrated forces on flanges and webs |
@@ -365,17 +415,45 @@ Where the Specification is silent the module either reports `notChecked` or appl
 The rules are listed in [docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md); the ones that matter most:
 
 * **Torsion in members that are not HSS (I-shapes, built-up box sections): outside the implemented
-  scope.** Section H3.3 limits stresses under torsion — normal stress, shear stress and a buckling
-  stress "determined by analysis". They include the warping stresses of the cross-section, which
-  the analysis does not produce (its members carry uniform, St. Venant torsion only), and the
-  Specification gives no expression for the buckling stress. None of this is checked. A torsional
-  moment in such a member is ignored only if a simple estimate of its St. Venant shear stress is at
-  most 1 % of 0.6Fy — a threshold chosen for this engine, not taken from AISC; the output then
-  carries an advisory record that says so and that torsion is outside the scope. The status of
-  the member is not changed by that record: a member whose other checks pass still reads `pass`,
-  although its torsion was not checked against AISC 360-22. Above the threshold the member is
-  `incomplete`. Either way the design results of that model are never a
-  verified reference (5).
+  scope — with uniform torsion and with warping torsion alike.** Section H3.3 limits stresses under
+  torsion — normal stress, shear stress and a buckling stress "determined by analysis" — and the
+  Specification gives no expression for the buckling stress, no rule for which stresses are
+  combined and no threshold below which torsion may be neglected. **H3.3 is not implemented, and
+  none of its three limit states is checked.** A torsional moment in such a member is ignored only
+  if a simple estimate of its St. Venant shear stress is at most 1 % of 0.6Fy — a threshold chosen
+  for this engine, not taken from AISC; the output then carries an advisory record that says so and
+  that torsion is outside the scope. The status of the member is not changed by that record: a
+  member whose other checks pass still reads `pass`, although its torsion was not checked against
+  AISC 360-22. Above the threshold the member is `incomplete`. Either way the design results of
+  that model are never a verified reference (5).
+  **An I-member with torsion keeps exactly these records whether the analysis used
+  `analysis.torsion: "uniform"` or `"warping"`.** With `"uniform"` the analysis does not produce
+  the warping stresses at all. With `"warping"` it produces the bimoment and the St. Venant and
+  warping parts of the torque, and the design layer computes from them, for a doubly symmetric
+  I-shape, the warping normal stress at the flange tips, the warping shear stress in the flange and
+  the St. Venant shear stress in flange and web. These are **computed quantities only**: they are
+  listed in the record ("computed, not checked") and available from
+  `benchfea.design.demands.member_torsional_stresses`; no limit is applied to them, no ratio is
+  formed, and no clause is credited. Three things to know about them:
+  (a) the engine's screening rule is unchanged and still looks at the St. Venant shear stress only —
+  with warping torsion it screens the larger of the torsional moment and the St. Venant part of the
+  torque, because a member with restrained or continuous warping can carry a St. Venant torque with
+  no net torque — and **the warping normal stress is not part of the rule**: a member can carry the
+  advisory "neglected" record while its listed warping normal stress is not small;
+  (b) the constants W_no = h_o·b_f/4 and S_w1 = h_o·b_f²·t_f/16 are computed from the dimensions
+  (flanges as rectangles, no fillets), also for a database shape, whose listed J and C_w are used:
+  against the values the shapes database lists they differ by up to 0.7 % (W_no) and up to 1.1 %
+  for W shapes, 1.9 % for M, 0.6 % for S and 1.2 % for HP shapes (S_w1) — measured, v16.0;
+  (c) the stresses are magnitudes at fixed points of the section; they are not superposed with the
+  stresses of axial force, bending and flexural shear, and their signs over the section are not
+  returned. What an implementation of H3.3 would need is listed as open questions Q143 to Q148 in
+  [docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md). Evidence for the stress formulas: hand
+  arithmetic by another route, and Example H.6 of the AISC Design Examples reproduced from the
+  example's own chart values (ten stresses within 0.47 %) — while the same example reproduced from
+  the engine's analysis end to end misses nine of seventeen printed values under the 1 % policy
+  (the example reads charts to two figures); recorded as expected failures, not credited anywhere.
+  Defined in: `src/benchfea/design/aisc360_22/h_combined.py` (`_non_hss_torsion`);
+  `src/benchfea/design/demands.py`; `tests/test_torsion_stresses.py`.
 * **Torsion in round and rectangular HSS (H3.1, H3.2): choices the text leaves open.** (a) The
   20 % threshold and Eq. H3-6 are applied point by point along the member, as Example H.5C of the
   AISC Design Examples does. (b) The HSS torsional constant C is the value listed in your shapes
@@ -515,7 +593,9 @@ own test suite, but that is not the same thing.
 | Second order with members close to their buckling load | the other programs' error bound exceeds the limit of 5·10⁻³ | `docs/VERIFICATION.md` 7 |
 | Second order with shear deformation | no program | `docs/CROSSCHECK.md` 4 |
 | A mechanism that exists only because tension-only members are slack | no independent computation of which members are slack | `docs/VERIFICATION.md` 4 |
-| Many design results | tier F coverage is incomplete: 71 of the 90 clause items of the registry are fully covered; not fully covered are Eq. E4-1 and E4-2 (torsional buckling), Eq. E7-7, Eq. F3-2, Eq. F6-3 and F6-4, Eq. F7-5 and F7-6, Eq. F8-2 to F8-4, Eq. G2-10 and G2-11, Eq. H3-2a, H3-2b, H3-4 and H3-5 (torsional buckling of HSS walls), Table B4.1a Case 8 and Table B4.1b Case 21. **Torsion in a member that is not an HSS** (every I-shape and built-up box of a space frame with rigid joints) is outside the implemented scope (3.4): such a member has either a `notChecked` torsion check or the engine's own screening record, and either one fails the tier — so no model of the families `multistorey_3d`, `pipe_rack` and `diaphragm_frame`, and no `stair_frame` model with torsion, has a verified design reference. Four covered items (Eq. F2-7, Section F3.1, Eq. F6-2, Eq. G2-3) rest on Design Examples tests that build the member from its shape name and can be re-run only with the user-supplied shapes database; without it those registry entries cannot be recomputed. A verified design reference of a generated model is the strength of the parametric section as the model defines it (computed properties, thin-wall J), not that of a rolled shape of the same outer dimensions. The dataset in `data/` was built before these four items were covered and holds no task with a design reference; it was not rebuilt | `docs/VERIFICATION.md` 2 (tier F); `src/benchfea/verify/design_coverage.json` |
+| **Warping torsion with a warping-fixed or continuous member end, or with a torque load inside a warping member** | no program: neither OpenSeesPy nor PyNite has a warping degree of freedom. Under the default `"auto"` joint rule this is every model in which two collinear members of the same section meet and carry torsion. Only a model whose warping members all have both warping ends free and no torque load is cross-checked — and that model is exactly the uniform-torsion model. What exists for the others: the member-equation oracle on straight member lines (tier A), and on every model the station integration of the torsion equations with the bimoment balance at shared warping joints (tier D) and the member split (tier E) — none of which is a second program solving the frame | `docs/CROSSCHECK.md` 3.6; `docs/VERIFICATION.md` 2, 7 |
+| Any model with a distributed torque load (`memberTorque`) | the translators do not translate this load, with either torsion option | `docs/CROSSCHECK.md` 3.6 |
+| Many design results | tier F coverage is incomplete: 71 of the 90 clause items of the registry are fully covered; not fully covered are Eq. E4-1 and E4-2 (torsional buckling), Eq. E7-7, Eq. F3-2, Eq. F6-3 and F6-4, Eq. F7-5 and F7-6, Eq. F8-2 to F8-4, Eq. G2-10 and G2-11, Eq. H3-2a, H3-2b, H3-4 and H3-5 (torsional buckling of HSS walls), Table B4.1a Case 8 and Table B4.1b Case 21. **Torsion in a member that is not an HSS** (every I-shape and built-up box of a space frame with rigid joints) is outside the implemented scope (3.4), with uniform and with warping torsion in the analysis: such a member has either a `notChecked` torsion check or the engine's own screening record, and either one fails the tier — so no model of the families `multistorey_3d`, `pipe_rack` and `diaphragm_frame`, and no `stair_frame` model with torsion, has a verified design reference. Four covered items (Eq. F2-7, Section F3.1, Eq. F6-2, Eq. G2-3) rest on Design Examples tests that build the member from its shape name and can be re-run only with the user-supplied shapes database; without it those registry entries cannot be recomputed. A verified design reference of a generated model is the strength of the parametric section as the model defines it (computed properties, thin-wall J), not that of a rolled shape of the same outer dimensions. The dataset in `data/` was built before these four items were covered and holds no task with a design reference; it was not rebuilt | `docs/VERIFICATION.md` 2 (tier F); `src/benchfea/verify/design_coverage.json` |
 | Anything, when OpenSeesPy and PyNite are not installed | tier C cannot run | `docs/VERIFICATION.md` 7 |
 
 Second-order frames in general: each of the two other programs discretises the second-order
@@ -525,14 +605,16 @@ program alone (`docs/CROSSCHECK.md` 1.3). With this rule 342 of the 962 tasks of
 
 ### 4.4 The published problems
 
-173 problems are in `verification/problems/`: 114 are active and pass, 59 are quarantined with a
+190 problems are in `verification/problems/`: 127 are active and pass, 63 are quarantined with a
 written diagnosis (with the shapes database present; without it 42 of them are not run, see the
 second point below). Current numbers are in
 `docs/VERIFICATION_REPORT.md`. What a sceptical reader should know:
 
 * **"Passed" is not always the reproduction of a printed number.** For the vendor problems (STAAD,
   ANSYS) and five textbook problems only the *statement* is published or usable; the target values
-  were computed in this repository by separate small programs. That is two computations by one
+  were computed in this repository by separate small programs. The 28 problems of
+  `verification/problems/derived/` (11 of them warping torsion) have no published source at all:
+  their targets come from the member-equation oracle of this project. That is two computations by one
   project, not an outside reference. The vendors' printed values that do not reproduce are kept as
   separate quarantined problems. Defined in: `docs/VERIFICATION.md` 2 (tier B).
 * **42 problems need the AISC Shapes Database, which you must supply** (3.6): the AISC Commentary
@@ -565,6 +647,17 @@ second point below). Current numbers are in
 * **Eighteen textbook problems are quarantined only because of rounding in the book's hand
   calculations**; the engine agrees with the exact solution of the book's own equations. Defined
   in: `verification/problems/mgz/README.md`.
+* **Warping torsion has little published evidence.** Three textbook examples (five problems) and
+  one vendor page were available. Two problems pass: the St. Venant part of the torque in
+  Examples 7.5 and 7.6 of the textbook, 11 printed values to three figures. The other three
+  textbook problems are quarantined: the book's values are those of an approximate element (one
+  example entirely, one value of another), and one figure has a normalisation that could not be
+  resolved. The vendor page (ANSYS VM222) does not settle its end conditions; the problem built
+  from it meets its targets on one reading and is quarantined until that reading is settled.
+  Everything else for warping torsion is evidence of this project's own making: the oracle
+  (tier A problems and the automatic comparison on straight member lines) and the checks of
+  tiers D and E. Defined in: `verification/problems/mgz/README.md`, `.../ansys/README.md`;
+  `docs/OPEN_QUESTIONS.md` Q149.
 * **Published second-order results from large-displacement programs are not reproduced** (1.2).
 * Sketches on the vendor pages could not be read; a page was used only where its text or input
   listing fixes the supports and loads. Two statements rest on that reading.
@@ -600,7 +693,17 @@ The checks are only as independent as their parts. These are shared:
   given to the outside programs. Each use is written in the record. Defined in:
   `docs/VERIFICATION.md` 2 (tier C).
 * **The independent stiffness matrix** used to verify a mechanism diagnosis re-implements the
-  engine's rule for degrees of freedom left out of the solution.
+  engine's rule for degrees of freedom left out of the solution. It has St. Venant torsion only;
+  a mechanism diagnosis of a model with warping torsion is compared with it on the argument that
+  warping stiffness removes no mechanism and adds none (the warping member has the same single
+  zero-energy motion, rigid twist) — an argument, with engine tests for it, not an independent
+  matrix with warping.
+* **Warping torsion in frames.** For a model with restrained or continuous warping no outside
+  program takes part (4.3). The torsion check of tier D starts from the engine's own member-end
+  twists and rates of twist; the joint rule exists twice (engine and verification layer), both
+  written from one statement of the rule. A mistake in how the frame couples the warping members
+  that still satisfies every member equation, the joint conditions and the member split would
+  pass. Defined in: `docs/VERIFICATION.md` 7.
 * **Tier F** rests on a naming convention of the tests and on the tests comparing with numbers
   worked by hand; the registry cannot prove that the hand numbers are right.
 * **Design Examples inputs.** Where an example does not print a section property, the test
@@ -701,6 +804,8 @@ These exist in the input format, the output or the code, and do less than their 
 | `type: rectangle` and `type: properties` | analysed; **no design check** beyond tension yielding | 3.2 |
 | A brace point in the `design` block | changes design capacities only; **does not brace the analysis model** | `docs/ARCHITECTURE.md` "Input format decisions" |
 | Buckling analysis | computed and reported; can never be `verified` (4.3); says nothing about lateral-torsional buckling (1.2) | `docs/THEORY.md` 11 |
+| `analysis.torsion: "warping"` | adds analysis results; **adds no design check** (H3.3 is not implemented, 3.4) and, unless every warping member is free-ended and unloaded in torsion, makes the model impossible to verify (4.3) | 1.9, 3.4, 4.3 |
+| Torsional stresses listed in a design record ("computed, not checked") | numbers without a limit, a ratio or a clause; they change no status | 3.4 |
 | Rigid diaphragm in second order | computed with a warning; a term of the mechanics is left out (1.2) | `docs/CROSSCHECK.md` 3.5 |
 | Diaphragm with slaves off the master's plane | accepted with a warning by validation, then usually refused after the solve | 1.5 |
 | `resultStations: 2` | allowed; several design checks then cannot be made | 3.4 |

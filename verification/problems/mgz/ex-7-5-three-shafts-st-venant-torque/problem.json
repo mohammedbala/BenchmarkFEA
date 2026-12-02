@@ -1,0 +1,57 @@
+{
+ "id": "ex-7-5-three-shafts-st-venant-torque",
+ "title": "Three shafts of equal weight under an end torque: St. Venant part of the torque at the free end",
+ "tier": "B",
+ "source": {
+  "work": "McGuire, W., Gallagher, R. H., Ziemian, R. D., Matrix Structural Analysis",
+  "edition": "2nd edition (copyright 2014 R. D. Ziemian)",
+  "location": "Example 7.5, figure of T_sv / T",
+  "pages": "p. 193",
+  "notes": "input data and targets read on the cited pages; nothing of the source is reproduced"
+ },
+ "basis": "published",
+ "analysis": "Torsion with restrained warping (analysis.torsion = 'warping'; input format 1.1). The source prints only J and Cw of the shapes; A, Iy, Iz are placeholders that do not enter the torsion of a straight member (A = 20 in^2, I = 100 in^4). E = 29,000 ksi, nu = 0.3, so G = E / 2.6 as in the source's alpha. Members along +X; the source's angle of twist is the member's rx, its rate of twist is psi, T_sv is G J psi. The engine's member is the exact solution of the torsion equation with warping (docs/THEORY.md 18); the source uses an approximate element (cubic twist; it says so on p. 191). Three shafts of L = 136 in: W8x67 (J = 5.06 in^4, Cw = 1440 in^6), W14x68 (3.02, 5380), W24x68 (1.87, 9430); printed alpha = 0.040, 0.250, 0.709. Left end: twist fixed, and warping either fixed ('warping restrained', members *.r) or free ('warping free', members *.f); torque T at the free right end. Six separate members in one model. The figure gives (theta_x / T) x 10^3, taken in rad per kip in (the free-end values 6.52, 4.04, 2.41 are L / GJ in these units); numeric instance T = 1000 kip in, so that the end twist in rad is the printed number. The source's values are those of four elements with a cubic twist per member. Targets: T_sv / T at the free end of the three warping-restrained shafts, labelled in the second figure (0.987, 0.734, 0.442).",
+ "targets": [
+  {
+   "extract": "memberStation",
+   "member": "W8x67.r",
+   "quantity": "Tsv",
+   "relative": 1.0,
+   "value": 987.0,
+   "unit": "kip in",
+   "tolerance": {
+    "rel": 0.0005065856129685917
+   },
+   "precisionNote": "printed \".987\" x 1000 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; T_sv / T at L, W8x67",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "memberStation",
+   "member": "W14x68.r",
+   "quantity": "Tsv",
+   "relative": 1.0,
+   "value": 734.0,
+   "unit": "kip in",
+   "tolerance": {
+    "rel": 0.0006811989100817438
+   },
+   "precisionNote": "printed \".734\" x 1000 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; T_sv / T at L, W14x68",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "memberStation",
+   "member": "W24x68.r",
+   "quantity": "Tsv",
+   "relative": 1.0,
+   "value": 442.0,
+   "unit": "kip in",
+   "tolerance": {
+    "rel": 0.0011312217194570137
+   },
+   "precisionNote": "printed \".442\" x 1000 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; T_sv / T at L, W24x68",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  }
+ ],
+ "status": "active",
+ "limitsNote": "Three of the six members have a warping-fixed end: tier C cannot represent the model (docs/CROSSCHECK.md 3.6)."
+}

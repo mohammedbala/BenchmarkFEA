@@ -10,7 +10,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..model import MemberDistributedLoad, MemberPointLoad, NodalLoad, SelfWeight, SupportDisplacement
+from ..model import (MemberDistributedLoad, MemberDistributedTorque, MemberPointLoad, NodalLoad, SelfWeight,
+                     SupportDisplacement)
 from ..problems import pointer
 from .beam import SpanLoads
 from .element import TRUSS_TYPES
@@ -34,6 +35,8 @@ def _span(load, model):
         else:
             f[3:] = load.vector
         return load.member, SpanLoads(points=((float(load.x), f),))
+    if isinstance(load, MemberDistributedTorque):
+        return load.member, SpanLoads(torques=((float(load.x1), float(load.x2), float(load.m1), float(load.m2)),))
     return load.member, SpanLoads(dists=((float(load.x1), float(load.x2), np.asarray(load.w1, float),
                                           np.asarray(load.w2, float)),))
 
@@ -57,10 +60,11 @@ def case_loads(model, case) -> LoadSet:
                 if w != 0.0:
                     wl = w * (np.asarray(m.R, float) @ np.asarray(ld.direction, float))
                     terms.setdefault(mid, []).append(SpanLoads(dists=((0.0, float(m.length), wl, wl),)))
-        elif isinstance(ld, (MemberPointLoad, MemberDistributedLoad)):
+        elif isinstance(ld, (MemberPointLoad, MemberDistributedLoad, MemberDistributedTorque)):
             mid, span = _span(ld, model)
-            if model.members[mid].type in TRUSS_TYPES and isinstance(ld, MemberPointLoad) \
-                    and ld.kind == "moment" and abs(ld.vector[0]) > 0.0:
+            if model.members[mid].type in TRUSS_TYPES and (
+                    isinstance(ld, MemberDistributedTorque) or (isinstance(ld, MemberPointLoad)
+                                                                and ld.kind == "moment" and abs(ld.vector[0]) > 0.0)):
                 raise refuse("load.torque-on-truss", f"{pointer('loadCases', case.id)}/loads/{k}",
                              f"a moment about the axis of the {model.members[mid].type} member {mid!r} cannot be "
                              "carried: a truss-type member has no torsional end connection",
@@ -107,7 +111,7 @@ def member_load_positions(model) -> dict[str, tuple[set, set]]:
         for ld in case.loads:
             if isinstance(ld, MemberPointLoad):
                 out[ld.member][0].add(float(ld.x))
-            elif isinstance(ld, MemberDistributedLoad):
+            elif isinstance(ld, (MemberDistributedLoad, MemberDistributedTorque)):
                 out[ld.member][1].update((float(ld.x1), float(ld.x2)))
     return out
 
@@ -139,4 +143,6 @@ def applied_resultant(model, loads: LoadSet):
             h = x2 - x1
             for w, xc in ((w1, x1 + h / 3.0), (w2, x1 + 2.0 * h / 3.0)):
                 add(m.start + xc * ex, Rt @ (w * (h / 2.0)), np.zeros(3))
+        for x1, x2, m1, m2 in span.torques:
+            add(m.start, np.zeros(3), ex * (0.5 * (m1 + m2) * (x2 - x1)))
     return R, A

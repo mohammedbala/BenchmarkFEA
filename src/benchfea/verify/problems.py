@@ -70,6 +70,9 @@ SHAPES_DATABASE = "shapes-database"                       # the only value of pr
 
 BASES = ("published", "derived-here", "recomputed-from-published-statement")
 STATION_QUANTITIES = ("N", "Vy", "Vz", "T", "My", "Mz", "ux", "uy", "uz")
+#: station quantities that exist only for a member with warping torsion (analysis.torsion = "warping"):
+#: twist, rate of twist, bimoment, St. Venant torque, warping torque (docs/OUTPUT_REFERENCE.md 1.5)
+TORSION_STATION_QUANTITIES = ("rx", "psi", "B", "Tsv", "Tw")
 
 
 class ProblemError(Exception):
@@ -311,8 +314,12 @@ def _stations(doc, t):
     if t["member"] not in c["members"]:
         raise TargetError(f"no member {t['member']!r}")
     st = c["members"][t["member"]]["stations"]
-    if t["quantity"] not in STATION_QUANTITIES:
-        raise TargetError(f"quantity must be one of {', '.join(STATION_QUANTITIES)}")
+    if t["quantity"] in TORSION_STATION_QUANTITIES:
+        if t["quantity"] not in st:
+            raise TargetError(f"member {t['member']!r} has no station values {t['quantity']!r}: they exist only "
+                              "for a member with warping torsion (analysis.torsion = \"warping\")")
+    elif t["quantity"] not in STATION_QUANTITIES:
+        raise TargetError(f"quantity must be one of {', '.join(STATION_QUANTITIES + TORSION_STATION_QUANTITIES)}")
     return st
 
 
@@ -329,7 +336,8 @@ def _x_buckling_factor(doc, design, t):
 
 
 def _x_member_station(doc, design, t):
-    """{"extract": "memberStation", "combination", "member", "quantity": N|Vy|Vz|T|My|Mz|ux|uy|uz,
+    """{"extract": "memberStation", "combination", "member", "quantity": N|Vy|Vz|T|My|Mz|ux|uy|uz (and, for a
+    member with warping torsion, rx|psi|B|Tsv|Tw),
     "x": distance from the flexible start (file units) | "relative": 0..1, "side": "left" | "right"}:
     value AT A RESULT STATION (no interpolation: put a station there with analysis.resultStations or a
     load).  At a point load a station exists twice: "left" (default) is the value just before it."""

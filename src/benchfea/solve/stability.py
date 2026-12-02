@@ -110,7 +110,7 @@ def _components(structure) -> list[list[int]]:
 
 def _participation(structure, Wvecs: np.ndarray, members=True):
     """Node participations from weighted vectors (n, m) spanning a subspace with orthonormal columns."""
-    p = (Wvecs ** 2).sum(axis=1).reshape(-1, 6)
+    p = (Wvecs ** 2).sum(axis=1)[:structure.n6].reshape(-1, 6)       # warping DOFs belong to no node
     total = p.sum()
     if total <= 0:
         return (), ()
@@ -132,7 +132,8 @@ def diagnose(structure, lam: np.ndarray, vec: np.ndarray, d: np.ndarray, tol: fl
     numerics = {"smallestEigenvalue": float(lam[0]), "largestEigenvalue": float(lam[-1]),
                 "eigenvaluesBelowTolerance": [float(x) for x in lam[null][:20]]}
     Lc = structure.size if structure.size > 0 else 1.0
-    w = np.tile([1.0, 1.0, 1.0, Lc, Lc, Lc], n // 6)
+    # weights that make the DOFs comparable as lengths: rotations x Lc, rates of twist (warping DOFs) x Lc^2
+    w = np.concatenate([np.tile([1.0, 1.0, 1.0, Lc, Lc, Lc], structure.n6 // 6), np.full(n - structure.n6, Lc * Lc)])
     if m == 0:      # not positive definite to tolerance by the pivot test only
         null = np.zeros(len(lam), bool)
         null[0] = True

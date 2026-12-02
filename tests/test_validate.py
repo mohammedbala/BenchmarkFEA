@@ -10,6 +10,32 @@ from benchfea.validate import check, validate, validate_schema, validate_semanti
 
 # fixture -> every expected ERROR as (code, JSON pointer, line in the file)
 EXPECTED = {
+    "warping.json": [            # format 1.1: warping conditions and the distributed torque load
+        ("schema.enum", "/supports/A/warping", 11),
+        ("schema.enum", "/members/M1/warping/j", 21),
+        ("warping.section", "/members/M2/warping/j", 22),      # a box has no warping stiffness
+        ("warping.section", "/members/M3/warping/i", 23),      # properties without Cw
+        ("schema.unknown-property", "/members/M3/warping/k", 23),
+        ("warping.section", "/members/M4/warping/i", 24),      # a truss transmits no torque
+        ("load.position-range", "/loadCases/D/loads/0/end", 28),
+        ("ref.unknown-member", "/loadCases/D/loads/1/member", 29),
+        ("load.torque-on-truss", "/loadCases/D/loads/2/member", 30),
+        ("schema.required", "/loadCases/D/loads/3", 31),       # m1
+        ("schema.unknown-property", "/loadCases/D/loads/3/direction", 31),
+        ("load.position-range", "/loadCases/D/loads/4/end", 32),
+    ],
+    "warping_off.json": [        # warping entries while analysis.torsion is not "warping"
+        ("warping.option-off", "/supports/A/warping", 10),
+        ("warping.option-off", "/supports/B/warping", 11),
+        ("warping.option-off", "/members/M1/warping", 16),
+        ("schema.enum", "/analysis/torsion", 20),
+    ],
+    "warping_version.json": [    # fields of format 1.1 in a file that declares 1.0: refused before anything else
+        ("version.feature", "/supports/A/warping", 10),
+        ("version.feature", "/members/M1/warping", 16),
+        ("version.feature", "/loadCases/D/loads/1", 20),
+        ("version.feature", "/analysis/torsion", 23),
+    ],
     "schema_errors.json": [
         ("schema.pattern", "/formatVersion", 2),
         ("schema.required", "/units", 3),                      # force
@@ -408,7 +434,9 @@ def test_newer_minor_version_is_refused_and_patch_is_accepted():
     d = base()
     d["formatVersion"] = "1.0.7"
     assert validate(d) == []
-    d["formatVersion"] = "1.1.0"
+    d["formatVersion"] = "1.1.0"                               # format 1.1 (warping torsion): additive, accepted
+    assert validate(d) == []
+    d["formatVersion"] = "1.2.0"
     assert [p.code for p in validate(d)] == ["version.unsupported"]
 
 

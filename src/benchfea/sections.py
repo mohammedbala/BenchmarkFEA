@@ -167,6 +167,34 @@ def rectangle(h: float, b: float) -> SectionProps:
         approximations=("Cw taken as 0", "Asy = Asz = 5A/6 (energy value for parabolic shear stress)"))
 
 
+def warping_capable(family: str, Cw) -> tuple[bool, str]:
+    """Can the torsion of a member with this section include warping (``analysis.torsion = "warping"``)?
+
+    Yes for a doubly symmetric I-shape (family "I": parametric or a W, M, S, HP shape of the database)
+    and for a section given by its properties ("general") with Cw > 0: for these the twist centre is the
+    member axis.  No for sections without warping stiffness (Cw = 0: box, pipe, rectangle, ...) and for
+    singly symmetric shapes (channels, tees), whose shear centre is not on the member axis; they keep
+    uniform torsion.  Returns (capable, reason when not)."""
+    if not (Cw is not None and Cw > 0.0):
+        return False, "the section has no warping constant (Cw = 0)"
+    if family in ("I", "general"):
+        return True, ""
+    return False, (f"the section (shape type {family}) is not doubly symmetric: its shear centre is not on the "
+                   "member axis, and the engine keeps uniform torsion for it")
+
+
+def warping_capability(kind, sec: dict, shapes_lookup=None) -> tuple[bool, str]:
+    """:func:`warping_capable` for a section DEFINITION of the input format (any consistent unit)."""
+    if kind == "properties":
+        return warping_capable("general", sec.get("Cw", 0.0))
+    if kind == "I":
+        return warping_capable("I", (sec.get("overrides") or {}).get("Cw", 1.0))
+    if kind == "standard":
+        props = shapes_lookup(sec["shape"]).with_overrides(sec.get("overrides"))
+        return warping_capable(props.family, props.Cw)
+    return warping_capable(str(kind), (sec.get("overrides") or {}).get("Cw", 0.0))
+
+
 def check_dimensions(sec: dict) -> list[tuple[str, str]]:
     """Geometric consistency of a parametric section; returns (property, message)."""
     t = sec.get("type")

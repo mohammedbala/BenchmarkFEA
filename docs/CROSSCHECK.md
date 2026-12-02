@@ -216,6 +216,38 @@ and solved as one two-point BVP with the joint relations as boundary conditions,
 (10⁻⁸ relative by default). A mechanism or a load at/above a buckling load makes the problem singular
 and raises `OracleError`.
 
+**Torsion with restrained warping.** `TorsionLine(length, GJ, ECw)` with `.support(x, twist=, rotation=)`,
+`.warping(x, "free" | "fixed" | "continuous", side=0, psi=0)`, `.point(x, T)`, `.dist(x1, x2, m1, m2)` and
+`.solve(tol)` → `phi`, `psi`, `B`, `T`, `Tsv`, `Tw` at `(x, side)`, `reactions` (torque) and
+`bimoment_reactions`. It integrates the four first-order equations of the twist φ, the rate of twist ψ,
+the bimoment B and the torque T (signs of CONVENTIONS §7; derivation in THEORY 18):
+
+```
+φ' = ψ        ψ' = B/ECw        B' = GJ ψ − T        T' = −m
+joints:  T⁺ = T⁻ − M + k φ;   warping per side of the joint: continuous (ψ, B), free (B = 0), fixed (ψ = ψ0)
+```
+
+A piece with `ECw = 0` is a St. Venant piece (φ, T). No stiffness matrix, hyperbolic closed form or
+fixed-end action is used. The states are scaled with the twist per unit torque L³/(ECw + GJ·L²) and with
+the bimoment length min(L, 1/k), k = √(GJ/ECw), so that the residual control works for kL → 0 (the Euler
+beam in E·C_w) as well as for large kL, where the warping restraint is a boundary layer of length 1/k;
+the initial mesh is graded towards the piece ends for that reason. Measured against closed forms derived
+in `tests/test_oracle_torsion.py`: 2·10⁻⁸ or better for kL from 10⁻⁶ to 850; near kL = 1000 the residual
+no longer reaches the tolerance in every case (its round-off floor grows like (kL)² times the machine
+precision), so a line with kL above 500 is refused with `OracleError`, not attempted (rolled and welded
+I-shapes of building frames have kL below about 50).
+
+*The beam under tension.* The torsion equation E·C_w·φ⁗ − G·J·φ″ = m is the equation of a beam under a
+tensile force, E·I·v⁗ − N·v″ = q, with EI = E·C_w, N = G·J, v = φ, θ = ψ, M = B and Q (the force along
+the undeformed axis) = T; a warping-fixed end is a clamped rotation, a warping-free end a hinge, and
+warping interrupted at a joint an internal hinge. `Beam(L, EI=ECw, N=GJ, second_order=True)` therefore
+solves the same problem with code written before warping existed in this project. It works:
+`tests/test_oracle_torsion.py` runs four cases (cantilever; both ends held with a uniform torque; a
+concentrated and a partial linear torque; warping interrupted at an interior joint) through both, and
+twist, rate of twist, bimoment and torque agree to 10⁻⁷ of their scales or better. The torsion line is
+used in the pipeline because it also holds pieces without warping stiffness and states the warping
+condition per side of a joint; the identity is kept as a test of one oracle against the other.
+
 ## 3. Formulation of each solver and how the translators use it
 
 ### 3.1 Summary
@@ -421,6 +453,55 @@ and the two statements differ by 7.6 % on this model. Consequences:
   engine should include the term (as it does for rigid offsets) is an open question for the engine
   owner (section 6); AISC 360-22 C2.1 does not address constraints.
 
+### 3.6 Warping torsion and distributed torque
+
+Neither foreign solver has a warping degree of freedom (OpenSees `elasticBeamColumn` and PyNite members
+carry G·J/L only), and neither translator has a load for a torque distributed along a member. What that
+means for a model with `analysis.torsion: "warping"` is decided per member, from the model alone
+(`crosscheck.prepare`, with the joint rule re-implemented in `crosscheck/warping.py` — no code of
+`benchfea.solve`):
+
+* **A member with both warping ends free and no torque load on it is exactly a St. Venant member.** With
+  B = 0 at both ends and a constant torque T, the solution of E·C_w·φ⁗ − G·J·φ″ = 0 is the linear twist
+  T·x/GJ: no bimoment, no warping torque. A model in which every member that could warp is of this kind
+  is, for the foreign solvers, the model they always got, and the fidelity record says `exact`
+  (`warpingTorsion`: "its torsion is exactly uniform (St. Venant) torsion"). The engine returns
+  bit-identical results for such a model with either torsion option. This needs no substitution and no
+  rule: the foreign model is the same mathematical problem.
+* **Any other warping member is `unsupported`** (`warpingTorsion`): an end that is warping-fixed, an end
+  whose warping is continuous with a collinear member (a shared warping degree of freedom), or a torque
+  load inside the member. Both solvers are then not eligible, the combination is **not cross-checked**
+  (category `not-representable`), and the model is not publishable as verified. It is never reported as
+  a disagreement: before this rule existed the pipeline compared the engine's warping result with two
+  St. Venant solutions and recorded a difference of up to 88 % of the rotation scale as a disagreement.
+* **A distributed torque load (`memberTorque`) is `unsupported`** (`loads.memberTorque`) with either
+  torsion option. Under uniform torsion its fixed-end torques are elementary, and a translation through
+  equivalent nodal loads would be exact; it is not implemented.
+
+**What is not done, and why (an open decision of the project owner, OPEN_QUESTIONS.md).** Two
+substitutions were examined in a pilot outside the repository (both solvers, first and second order,
+generated `multistorey_3d` and `diaphragm_frame` models and a skew frame; criteria fixed beforehand:
+error bound from three levels at most 5·10⁻³, bound not below the true difference to the engine, stub
+parameters varied ×10 and ÷10 inside the bound):
+
+| route | what the foreign solver gets | pilot result |
+|---|---|---|
+| J_eff | a member with an unshared warping-fixed end and no torque inside, given the torsion constant J/(1 − f) that makes G·J_eff/L its exact end-to-end torsional stiffness (f = tanh(kL)/(kL) with one fixed end, tanh(kL/2)/(kL/2) with two) | passed every criterion in both solvers, first order (differences 3·10⁻¹³ … 6·10⁻¹²) and second order (bounds 4·10⁻⁵ … 1·10⁻³). It checks the frame solution given each member's end stiffness; it does **not** check J_eff itself, the bimoment, the split of the torque or any stress, because the foreign solver never sees C_w |
+| twin-flange model | each warping member replaced by an axis beam with G·J and two flange beams with E·I_f joined by stiff stubs | **failed**. As first described it is wrong wherever an end is free or continuous (the release that frees the warping also frees the weak-axis bending carried by the flanges: 1154 mm against 9.47 mm on a cantilever). A repaired variant still fails: PyNite cannot build it for orthogonal frames (stubs lie on other members), the bound is below the true difference in part of the combinations (a parameter error that refinement does not see), no value of the lever parameter has both neighbours inside the bound, both solvers refuse it in second order, and the warping torque from flange shear converges at first order only (1.7 … 5.2 % at 32 stations) |
+
+Neither is in the repository. The first would be a new kind of substitution — a stiffness formula of the
+theory under test, computed in the verification layer — and the second replaces a member by a different
+structure, which the rules of VERIFICATION.md assign to tier E, not to a foreign solve. A further
+finding of the pilot: with the model-wide scales of tier C, the whole effect of warping on the compared
+quantities of the generated models is 10⁻⁶ … 10⁻⁴ (their torques are 10⁻⁵ … 10⁻⁴ of their largest
+moment), which is below the second-order foreign error bounds; where that is so, a cross-check of a
+warping model would not tell warping torsion from uniform torsion.
+
+Evidence that does exist for warping results: tier A (the four-state torsion line of the ODE oracle,
+section 2, on straight member lines), tier D (station integration of the torsion equations and bimoment
+balance at shared warping degrees of freedom, on every model) and tier E (member split with warping
+continuous at the cut).
+
 ## 4. Capabilities (`benchfea.crosscheck.CAPABILITIES`)
 
 Machine-readable: `CAPABILITIES[solver][feature] = {"support", "how", "evidence"}` for the features in
@@ -444,6 +525,9 @@ the documentation URLs. Summary:
 | linear buckling | not implemented (feasible from two tangent matrices) | unsupported |
 | tension-/compression-only members | not implemented (tier C supplies the active-set model, with the loads of slack members as nodal loads) | same |
 | "computed" τ_b, notional loads | values must be supplied by the caller | same |
+| warping torsion, every warping member free-ended and without torque load | exact (the members are St. Venant members; 3.6) | same |
+| warping torsion with a fixed or continuous warping end, or torque inside a member | unsupported (no warping degree of freedom; 3.6) | same |
+| distributed torque on a member (`memberTorque`) | unsupported (not translated; 3.6) | same |
 
 ## 5. Limits
 
@@ -462,8 +546,13 @@ the documentation URLs. Summary:
 * PyNite emulations (offsets, links, diaphragms) reach about 10⁻⁵…10⁻⁴; their estimate widens the
   tolerance accordingly.
 * Tension-/compression-only members, linear buckling, notional loads and a "computed" τ_b are not
-  reproduced independently (see the table); warping torsion, tapered members and distributed moments
-  do not exist in the model.
+  reproduced independently (see the table); tapered members and distributed bending moments do not
+  exist in the model.
+* Warping torsion (`analysis.torsion: "warping"`): a model with a warping-fixed or continuous warping
+  end, or with a torque load inside a warping member, has no eligible foreign solver and is not
+  cross-checked; a distributed torque load is not translated with either torsion option (3.6). A model
+  whose warping members are all free-ended and unloaded in torsion is cross-checked as before, because
+  it is the same St. Venant problem.
 * The fixed-end forces and the parallel-member decomposition (`fef`) are shared by both translators for
   released / spring-connected / specially loaded members; they are independent of `benchfea.solve` and
   verified against the ODE oracle, but an error in them would be common to both foreign routes.
@@ -485,6 +574,9 @@ the documentation URLs. Summary:
    offsets? Until then such a combination is not cross-checked.
 5. Rigid diaphragm with slaves off the master's plane: benchfea's rule fails its own moment-equilibrium
    invariant; unsupported in both translators.
+6. Warping torsion with a fixed or continuous warping end, or torque inside a member: no foreign solver
+   can represent it (3.6). Whether a J_eff substitution is admitted as a tier-C fidelity, and whether a
+   torsion-specific scale is wanted, are questions for the project owner (OPEN_QUESTIONS.md).
 
 ## 7. Documentation pages used
 

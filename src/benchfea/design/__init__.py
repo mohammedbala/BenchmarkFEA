@@ -81,14 +81,25 @@ def member_demands(model, results, design_member_id: str, purpose: str | None = 
     """{combination id: Demand} of a design member for the combinations of ``purpose`` (``None``: all)
     that are in ``results``: the maxima of :func:`demand_from_stations` plus, in ``Demand.extra``, the
     stations themselves (``"x"`` from the design member start, ``"forces"`` (n, 6) = N, Vy, Vz, T, My, Mz)
-    and the ``"analysisType"`` of the combination -- the data of the flexure and interaction checks."""
+    and the ``"analysisType"`` of the combination -- the data of the flexure and interaction checks.  With
+    ``analysis.torsion = "warping"`` also ``"torsion"`` (bimoment and torque parts at the stations) and
+    ``"torsionStresses"`` (:func:`benchfea.design.demands.member_torsional_stresses`), for members that have
+    a warping-torsion record."""
     out = {}
     for cid, combo in model.combinations.items():
         if (purpose is None or combo.purpose == purpose) and cid in results.combinations:
             r = results.combinations[cid]
             x, f = _demands.member_stations(model, r, design_member_id)
-            out[cid] = replace(demand_from_stations(x, f, cid),
-                               extra={"x": x, "forces": f, "analysisType": r.analysis_type})
+            extra = {"x": x, "forces": f, "analysisType": r.analysis_type}
+            # analysis.torsion = "warping" only: bimoment and torque parts along the design member, and the
+            # elastic stresses computed from them (computed quantities; no limit state uses them)
+            tors = _demands.member_torsion(model, r, design_member_id)
+            if tors is not None:
+                extra["torsion"] = tors
+                stresses = _demands.member_torsional_stresses(model, r, design_member_id)
+                if stresses is not None:
+                    extra["torsionStresses"] = stresses
+            out[cid] = replace(demand_from_stations(x, f, cid), extra=extra)
     return out
 
 

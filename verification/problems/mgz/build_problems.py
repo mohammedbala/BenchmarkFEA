@@ -42,7 +42,10 @@ def P(printed: str, where: dict, unit: str, *, sign: float = 1.0, factor: float 
         tol = {"abs": tol["abs"] * abs(factor)}
     pn = f'printed "{printed}"'
     if factor != 1.0:
-        pn += f" x {factor:g} (unit conversion / common factor of the source)"
+        shown = f"{factor:g}"
+        if float(shown) != factor:           # a factor that six digits do not hold is written out in full
+            shown = repr(float(factor))
+        pn += f" x {shown} (unit conversion / common factor of the source)"
     pn += "; tolerance = half a unit in the last printed digit"
     if note:
         pn += "; " + note

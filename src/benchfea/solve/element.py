@@ -21,6 +21,12 @@ Formulation (derived in docs/THEORY.md sections 1-3; nothing is taken from a ref
   :mod:`benchfea.solve.beam`); the end-j displacement it produces is removed by ``K0``, then the
   soft beam-side DOFs are released by the same condensation.
 * Rigid offsets: ``u_end = u_node + theta_node x offset`` (exact small-displacement kinematics).
+* Warping torsion (``analysis.torsion = "warping"``, THEORY.md section 18): torsion is uncoupled from
+  the other five actions in member axes, so the 2x2 torsion block (rows / columns 3 and 9) is replaced
+  by the condensed exact member of :mod:`benchfea.solve.warping` (``MemberElement.torsion``).  A member
+  with both warping ends free keeps the block above (the condensed warping member IS G J / L); its
+  torsion differs only when a torque acts inside it.  A rate of twist that is shared with another
+  member is an extra global degree of freedom (``wdofs``), numbered after the nodal ones.
 
 Element DOF order: (ux, uy, uz, rx, ry, rz) at end i then end j, member local axes.
 """
@@ -154,6 +160,10 @@ class MemberRecovery:
     displacements: np.ndarray     # (n, 6) u, v, w, theta_x, theta_y, theta_z of the member axis, local
     force_closure: np.ndarray     # (6,) resultants integrated from end i to x = L, minus the end forces at j
     disp_closure: np.ndarray      # (6,) displacements integrated from end i to x = L (+ spring j), minus end j
+    torsion: object = None        # results.TorsionResult of a member whose torsion can include warping
+    warping_forces: np.ndarray | None = None      # bimoments on the member at its shared warping DOFs (wdofs order)
+    psi_closure: float = 0.0      # rate of twist carried from end i to x = L minus that of end j
+    twist_scale: float = 0.0      # warping member: sum of the absolute terms of its twist closures (a rotation)
 
 
 @dataclass
@@ -172,10 +182,32 @@ class MemberElement:
     k_global: np.ndarray          # (12,12) = G^T k_local G
     parts: dict = field(repr=False, default_factory=dict)
     active: bool = True
+    torsion: object = None        # warping.TorsionLink when the member's torsion can include warping
+    wdofs: np.ndarray = field(default_factory=lambda: np.zeros(0, int))   # global numbers of its shared warping DOFs
+    k_coupling: np.ndarray | None = None          # (12 + nw, 12 + nw) global, zero in the 12x12 block
 
     @property
     def is_truss(self) -> bool:
         return self.type in TRUSS_TYPES
+
+    @property
+    def xdofs(self) -> np.ndarray:
+        """Global DOF numbers of the element: the 12 nodal ones, then its shared warping DOFs."""
+        return self.dofs if not len(self.wdofs) else np.concatenate([self.dofs, self.wdofs])
+
+    @property
+    def k_assembled(self) -> np.ndarray:
+        """Global stiffness on ``xdofs`` (= ``k_global`` when the element has no shared warping DOF;
+        ``k_global`` is then the stiffness with those DOFs held)."""
+        if not len(self.wdofs):
+            return self.k_global
+        k = self.k_coupling.copy()
+        k[:12, :12] = self.k_global
+        return k
+
+    def _warps(self, loads: SpanLoads) -> bool:
+        """Does the torsion of this member under ``loads`` go through the warping member?"""
+        return self.torsion is not None and (self.torsion.owns_stiffness or (bool(loads) and loads.has_torque))
 
     # ------------------------------------------------------------------ loads
     def _fixed_end(self, loads: SpanLoads):
@@ -201,19 +233,37 @@ class MemberElement:
             f[soft] = -p["k"][soft] * ub0                    # force through a soft spring (exactly 0 for k = 0)
         return f, f0, ub0
 
+    def fixed_end_x(self, loads: SpanLoads):
+        """(fixed-end forces (12,), fixed-end bimoments at the shared warping DOFs (nw,))."""
+        f = self._fixed_end(loads)[0]
+        w = np.zeros(len(self.wdofs))
+        if self._warps(loads) and loads:
+            fx = self.torsion.fixed_end(self.torsion.member(loads))
+            f = f.copy()
+            f[3], f[9] = fx[self.torsion.twist[0]], fx[self.torsion.twist[1]]
+            w = fx[self.torsion.shared]
+        return f, w
+
     def fixed_end(self, loads: SpanLoads) -> np.ndarray:
         """Fixed-end forces (12,) of the span loads: forces on the member at its ends, local axes, with
-        both nodes held."""
-        return self._fixed_end(loads)[0]
+        both nodes (and shared warping DOFs) held."""
+        return self.fixed_end_x(loads)[0] if self.torsion is not None else self._fixed_end(loads)[0]
 
     def equivalent_nodal_loads(self, loads: SpanLoads) -> np.ndarray:
         """(12,) global forces on the two nodes that replace the span loads."""
         return -self.G.T @ self.fixed_end(loads)
 
+    def equivalent_loads_x(self, loads: SpanLoads) -> np.ndarray:
+        """(12 + nw,) global forces on ``xdofs`` that replace the span loads."""
+        if not len(self.wdofs):
+            return self.equivalent_nodal_loads(loads)
+        f, w = self.fixed_end_x(loads)
+        return np.concatenate([-self.G.T @ f, -w])
+
     # --------------------------------------------------------------- recovery
-    def recover(self, u_nodes: np.ndarray, loads: SpanLoads, stations) -> MemberRecovery:
-        """End forces and exact station values for the node displacements ``u_nodes`` (12, global).
-        ``stations`` = sequence of (x, side)."""
+    def recover(self, u_nodes: np.ndarray, loads: SpanLoads, stations, u_warp=None) -> MemberRecovery:
+        """End forces and exact station values for the node displacements ``u_nodes`` (12, global) and
+        the shared rates of twist ``u_warp`` (``wdofs`` order).  ``stations`` = sequence of (x, side)."""
         p = self.parts
         soft, k = p["soft"], p["k"]
         ue = self.G @ u_nodes                                # node side of the end connections
@@ -240,7 +290,40 @@ class MemberElement:
         for m, (x, side) in enumerate(stations):
             forces[m], disp[m] = run.at(x, side)
         closure = (run.y_end - ub[6:]) if self.active else np.zeros(6)
-        return MemberRecovery(f, np.array([x for x, _ in stations]), forces, disp, run.s_end - f[6:], closure)
+        rec = MemberRecovery(f, np.array([x for x, _ in stations]), forces, disp, run.s_end - f[6:], closure)
+        if self.torsion is not None:
+            self._recover_torsion(rec, ue, loads, stations, u_warp)
+        return rec
+
+    def _recover_torsion(self, rec: MemberRecovery, ue, loads: SpanLoads, stations, u_warp):
+        """Torsion of a member that can warp: torque, twist, rate of twist, bimoment, St. Venant and
+        warping torque at the stations.  Through the warping member when it carries the torsion; for a
+        member with both warping ends free and no torque inside the St. Venant values above ARE the
+        solution (B = 0, Tw = 0, psi = T / GJ) and are kept bit for bit."""
+        from ..results import TorsionResult
+        link = self.torsion
+        n = len(stations)
+        if not self._warps(loads):
+            T = rec.forces[:, 3]
+            rec.torsion = TorsionResult(link.conditions, link.GJ, link.ECw, rec.displacements[:, 3].copy(), T / link.GJ,
+                                        np.zeros(n), T.copy(), np.zeros(n), np.zeros(2))
+            rec.warping_forces = np.zeros(0)
+            return
+        e = np.zeros(len(link.ext))
+        e[link.twist[0]], e[link.twist[1]] = ue[3], ue[9]
+        if link.n_shared:
+            e[link.shared] = np.asarray(u_warp, float)
+        r = link.recover(e, link.member(loads))
+        v = r.state.values(stations)
+        rec.end_forces[3], rec.end_forces[9] = r.external[link.twist[0]], r.external[link.twist[1]]
+        rec.forces[:, 3] = v["T"]
+        rec.displacements[:, 3] = v["phi"]
+        tc, pc, sc = r.state.closure()
+        rec.force_closure[3], rec.disp_closure[3], rec.psi_closure = tc, pc, sc
+        rec.twist_scale = r.state.closure_scale()
+        rec.torsion = TorsionResult(link.conditions, link.GJ, link.ECw, v["phi"], v["psi"], v["B"], v["Tsv"], v["Tw"],
+                                    np.array([r.actions[1], r.actions[3]]))
+        rec.warping_forces = r.external[link.shared]
 
 
 def section_flex(model, member, shear: bool, factors: StiffnessFactors | None = None) -> SectionFlex:
@@ -259,10 +342,48 @@ def section_flex(model, member, shear: bool, factors: StiffnessFactors | None = 
     return SectionFlex(inv["E*A"], inv["G*J"], inv["E*Iy"], inv["E*Iz"], sh(sec.Asy), sh(sec.Asz))
 
 
-def build_element(model, member, factors: StiffnessFactors | None = None, active: bool = True) -> MemberElement:
+def torsion_link(model, member, flex: SectionFlex, factors: StiffnessFactors | None, warp, k_i, k_j):
+    """The ``warping.TorsionLink`` of a member for the resolved conditions ``warp`` =
+    (condition_i, condition_j, dof_i, dof_j) (``WarpingMap.spec``), with E Cw reduced by the same factor
+    as G J.  Refuses a member that can spin about its axis without deforming."""
+    from .warping import TorsionLink
+    mat, sec = model.materials[member.material], model.sections[member.section]
+    f = factors or StiffnessFactors()
+    try:
+        return TorsionLink(1.0 / flex.torsion, mat.E * sec.Cw * f.torsional, float(member.length), warp[:2],
+                           (k_i[3], k_j[3]))
+    except ValueError:
+        raise refuse("member.release-mechanism", pointer("members", member.id, "releases"),
+                     f"the end releases of member {member.id!r} leave it free to move without deforming "
+                     "(member-level mechanism); releases involved: i.rx, j.rx",
+                     "Do not release the twist at both ends.") from None
+
+
+def torsion_coupling(link, G: np.ndarray, n6: int, warp):
+    """(wdofs, k_coupling, twist block): global numbers of the shared warping DOFs, the global matrix that
+    couples them to the 12 nodal DOFs (zero in the 12x12 block), and the 2x2 stiffness on the two twists
+    with the shared DOFs held."""
+    tw, sh = link.twist, link.shared
+    block = link.K[np.ix_(tw, tw)]
+    if not sh:
+        return np.zeros(0, int), None, block
+    ends = [d for c, d in zip(warp[:2], warp[2:]) if c == "continuous"]
+    wdofs = n6 + np.array(ends, int)
+    nw = len(sh)
+    k = np.zeros((12 + nw, 12 + nw))
+    cross = G[[3, 9]].T @ link.K[np.ix_(tw, sh)]              # (12, nw)
+    k[:12, 12:] = cross
+    k[12:, :12] = cross.T
+    k[12:, 12:] = link.K[np.ix_(sh, sh)]
+    return wdofs, k, block
+
+
+def build_element(model, member, factors: StiffnessFactors | None = None, active: bool = True,
+                  warp=None) -> MemberElement:
     """Element matrices of one member.  ``factors`` scale the section stiffnesses; ``active = False``
     gives a member without stiffness (hook for tension/compression-only members that are switched off:
-    its span loads still go to the nodes)."""
+    its span loads still go to the nodes).  ``warp`` = resolved warping conditions of the member
+    (``WarpingMap.spec``) or None for uniform torsion."""
     L = float(member.length)
     truss = member.type in TRUSS_TYPES
     flex = section_flex(model, member, model.analysis.shear_deformation, factors)
@@ -302,8 +423,14 @@ def build_element(model, member, factors: StiffnessFactors | None = None, active
         rot[:3, :3] = R
         rot[3:, 3:] = R
         G[blk:blk + 6, blk:blk + 6] = rot @ E
+    link, wdofs, k_coupling = None, np.zeros(0, int), None
+    if warp is not None and active and not truss:
+        link = torsion_link(model, member, flex, factors, warp, k_i, k_j)
+        if link.owns_stiffness:
+            wdofs, k_coupling, block = torsion_coupling(link, G, model.n_dof, warp)
+            k_local[np.ix_([3, 9], [3, 9])] = block          # torsion is uncoupled from the other actions
     k_global = G.T @ k_local @ G        # not symmetrised: symmetry is an invariant that is checked
     dofs = np.concatenate([6 * model.nodes[member.i].index + np.arange(6),
                            6 * model.nodes[member.j].index + np.arange(6)])
     return MemberElement(member.id, member.type, (member.i, member.j), dofs, L, flex, k_i, k_j, H, k_local,
-                         G, k_global, parts, active)
+                         G, k_global, parts, active, link, wdofs, k_coupling)

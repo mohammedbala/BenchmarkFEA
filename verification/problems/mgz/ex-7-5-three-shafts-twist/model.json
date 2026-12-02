@@ -1,0 +1,220 @@
+{
+ "name": "mgz/ex-7-5-three-shafts-twist",
+ "formatVersion": "1.1.0",
+ "units": {
+  "force": "kip",
+  "length": "in"
+ },
+ "conventions": {
+  "verticalAxis": "Z"
+ },
+ "nodes": {
+  "a0r": {
+   "x": 0.0,
+   "y": 0.0,
+   "z": 0.0
+  },
+  "b0r": {
+   "x": 136.0,
+   "y": 0.0,
+   "z": 0.0
+  },
+  "a0f": {
+   "x": 0.0,
+   "y": 100.0,
+   "z": 0.0
+  },
+  "b0f": {
+   "x": 136.0,
+   "y": 100.0,
+   "z": 0.0
+  },
+  "a1r": {
+   "x": 0.0,
+   "y": 200.0,
+   "z": 0.0
+  },
+  "b1r": {
+   "x": 136.0,
+   "y": 200.0,
+   "z": 0.0
+  },
+  "a1f": {
+   "x": 0.0,
+   "y": 300.0,
+   "z": 0.0
+  },
+  "b1f": {
+   "x": 136.0,
+   "y": 300.0,
+   "z": 0.0
+  },
+  "a2r": {
+   "x": 0.0,
+   "y": 400.0,
+   "z": 0.0
+  },
+  "b2r": {
+   "x": 136.0,
+   "y": 400.0,
+   "z": 0.0
+  },
+  "a2f": {
+   "x": 0.0,
+   "y": 500.0,
+   "z": 0.0
+  },
+  "b2f": {
+   "x": 136.0,
+   "y": 500.0,
+   "z": 0.0
+  }
+ },
+ "supports": {
+  "a0r": {
+   "type": "fixed"
+  },
+  "a0f": {
+   "type": "fixed"
+  },
+  "a1r": {
+   "type": "fixed"
+  },
+  "a1f": {
+   "type": "fixed"
+  },
+  "a2r": {
+   "type": "fixed"
+  },
+  "a2f": {
+   "type": "fixed"
+  }
+ },
+ "materials": {
+  "M": {
+   "E": 29000.0,
+   "nu": 0.3
+  }
+ },
+ "sections": {
+  "W8x67": {
+   "type": "properties",
+   "A": 20.0,
+   "Iy": 100.0,
+   "Iz": 100.0,
+   "J": 5.06,
+   "Cw": 1440.0
+  },
+  "W14x68": {
+   "type": "properties",
+   "A": 20.0,
+   "Iy": 100.0,
+   "Iz": 100.0,
+   "J": 3.02,
+   "Cw": 5380.0
+  },
+  "W24x68": {
+   "type": "properties",
+   "A": 20.0,
+   "Iy": 100.0,
+   "Iz": 100.0,
+   "J": 1.87,
+   "Cw": 9430.0
+  }
+ },
+ "members": {
+  "W8x67.r": {
+   "i": "a0r",
+   "j": "b0r",
+   "section": "W8x67",
+   "material": "M",
+   "warping": {
+    "i": "fixed"
+   }
+  },
+  "W8x67.f": {
+   "i": "a0f",
+   "j": "b0f",
+   "section": "W8x67",
+   "material": "M"
+  },
+  "W14x68.r": {
+   "i": "a1r",
+   "j": "b1r",
+   "section": "W14x68",
+   "material": "M",
+   "warping": {
+    "i": "fixed"
+   }
+  },
+  "W14x68.f": {
+   "i": "a1f",
+   "j": "b1f",
+   "section": "W14x68",
+   "material": "M"
+  },
+  "W24x68.r": {
+   "i": "a2r",
+   "j": "b2r",
+   "section": "W24x68",
+   "material": "M",
+   "warping": {
+    "i": "fixed"
+   }
+  },
+  "W24x68.f": {
+   "i": "a2f",
+   "j": "b2f",
+   "section": "W24x68",
+   "material": "M"
+  }
+ },
+ "loadCases": {
+  "L": {
+   "loads": [
+    {
+     "type": "nodal",
+     "node": "b0r",
+     "Mx": 1000.0
+    },
+    {
+     "type": "nodal",
+     "node": "b0f",
+     "Mx": 1000.0
+    },
+    {
+     "type": "nodal",
+     "node": "b1r",
+     "Mx": 1000.0
+    },
+    {
+     "type": "nodal",
+     "node": "b1f",
+     "Mx": 1000.0
+    },
+    {
+     "type": "nodal",
+     "node": "b2r",
+     "Mx": 1000.0
+    },
+    {
+     "type": "nodal",
+     "node": "b2f",
+     "Mx": 1000.0
+    }
+   ]
+  }
+ },
+ "combinations": {
+  "C": {
+   "factors": {
+    "L": 1.0
+   }
+  }
+ },
+ "analysis": {
+  "shearDeformation": false,
+  "resultStations": 5,
+  "torsion": "warping"
+ }
+}

@@ -173,3 +173,40 @@ converts to N and mm with exact factors (1 in = 25.4 mm, 1 ft = 304.8 mm,
 1 lbf = 4.4482216152605 N — NIST SP 811, Appendix B.8) and reports results in
 the file's units. The dimension of every field is the `x-unit` annotation in
 the JSON Schema.
+
+## 7. Warping torsion (`analysis.torsion: "warping"`)
+
+![Warping torsion](figures/warping_torsion.svg)
+
+Only for members whose torsion includes warping (doubly symmetric I-shapes and
+`properties` sections with Cw > 0; [THEORY.md](THEORY.md) section 18). All
+quantities are in the member's local axes; x runs from end i to end j.
+
+| quantity | definition | unit |
+|---|---|---|
+| `rx` | twist of the member axis about +x (right-hand rule), on the member side of a twist release or spring | rad |
+| `psi` | rate of twist, ψ = d(rx)/dx | rad/length |
+| `B` | bimoment, B = E·Cw·dψ/dx = −∫ σ ω dA with the sectorial coordinate ω = y·z on the flanges | force·length² |
+| `Tsv` | St. Venant torque, G·J·ψ | moment |
+| `Tw` | warping torque, −dB/dx | moment |
+| `T` | torque on the +x face (section 4), T = Tsv + Tw | moment |
+
+* Distributed torque `m` (load `memberTorque`): positive about +x; dT/dx = −m.
+  A concentrated torque M about +x makes T drop by M; rx, psi and B are
+  continuous across it.
+* Warping normal stress: σ = −B·ω/Cw. For B > 0 the flange tips with y·z > 0
+  are in compression (figure). Seen as flange bending, each flange carries
+  the in-plane moment B/h (h = distance of the flange centroids), opposite in
+  the two flanges.
+* **End bimoments** (`endBimoments`): the actions on the member that work on
+  ψ at its ends, `(−B(0), B(L))` — the same rule as the end forces of
+  section 4 (`Mx` at i is −T(0), at j it is T(L)).
+* **Warping conditions** of a member end: `free` (B = 0), `fixed` (ψ = 0),
+  `continuous` (ψ shared with one other member end). ψ of a continuous pair is
+  the same number in both members whatever their i → j directions (for a
+  reversed member both the twist about its local x and the derivative change
+  sign); the bimoments B of two members with opposite local x are then
+  opposite, and their end bimoments always sum to zero.
+* **Bimoment reaction** of a warping-fixed support: reported per member end,
+  as the bimoment the support exerts **on that member end** (= its end
+  bimoment). It is not a global vector and has no direction.

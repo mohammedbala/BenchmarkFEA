@@ -1,0 +1,199 @@
+{
+ "id": "ex-7-4-shaft-warping-restrained",
+ "title": "Shaft fixed against twist and warping at one end, torque at the free end",
+ "tier": "B",
+ "source": {
+  "work": "McGuire, W., Gallagher, R. H., Ziemian, R. D., Matrix Structural Analysis",
+  "edition": "2nd edition (copyright 2014 R. D. Ziemian)",
+  "location": "Example 7.4",
+  "pages": "pp. 191-192",
+  "notes": "input data and targets read on the cited pages; nothing of the source is reproduced"
+ },
+ "basis": "published",
+ "analysis": "Torsion with restrained warping (analysis.torsion = 'warping'; input format 1.1). The source prints only J and Cw of the shapes; A, Iy, Iz are placeholders that do not enter the torsion of a straight member (A = 20 in^2, I = 100 in^4). E = 29,000 ksi, nu = 0.3, so G = E / 2.6 as in the source's alpha. Members along +X; the source's angle of twist is the member's rx, its rate of twist is psi, T_sv is G J psi. The engine's member is the exact solution of the torsion equation with warping (docs/THEORY.md 18); the source uses an approximate element (cubic twist; it says so on p. 191). W14x68, J = 3.02 in^4, Cw = 5380 in^6, L = 136 in (alpha = 2.6 Cw / (J L^2) = 0.250, printed). Left end: twist and warping fixed; right end free; torque T at the right end. The source is non-dimensional in T; numeric instance chosen here: T = 100 kip in. Targets as printed: end twist 0.515 T L / GJ, end rate of twist 0.727 T / GJ, bimoment at the fixed end -0.484 T L, the twist labels of the figure at L/4, L/2, 3L/4 (0.050, 0.174, 0.335 T L / GJ) and the labels of T_sv / T (0.352, 0.591, 0.716, 0.727) and T_wr / T (0.648, 0.409, 0.284, 0.273) at L/4, L/2, 3L/4, L. The source also prints the torque reaction -T (statics; not a target) and a flange moment 4.94 T and flange force 0.075 T derived from the bimoment with the flange distance 13.32 in (not quantities of the results document). The source's values are those of ONE element with a cubic twist.",
+ "targets": [
+  {
+   "extract": "nodeDisplacement",
+   "node": "b",
+   "dof": "rx",
+   "value": 0.20792875085635992,
+   "unit": "rad",
+   "tolerance": {
+    "rel": 0.000970873786407767
+   },
+   "precisionNote": "printed \"0.515\" x 0.40374514729390276 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; theta_x2 in units of T L / GJ",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "memberStation",
+   "member": "m",
+   "quantity": "psi",
+   "relative": 1.0,
+   "value": 0.002158255309431377,
+   "unit": "rad/in",
+   "tolerance": {
+    "rel": 0.000687757909215956
+   },
+   "precisionNote": "printed \"0.727\" x 0.0029687143183375203 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; theta'_x2 in units of T / GJ",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "path": "/combinations/C/members/m/torsion/endBimoments/i",
+   "value": -6582.4,
+   "unit": "kip in^2",
+   "tolerance": {
+    "rel": 0.0010330578512396695
+   },
+   "precisionNote": "printed \"0.484\" x 13600 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; B_1 = -0.484 T L, the source's nodal bimoment at the fixed end",
+   "sign": "the source's B_1 is the action on the member end conjugate to the rate of twist = the engine's end bimoment at i (-B(0))"
+  },
+  {
+   "extract": "memberStation",
+   "member": "m",
+   "quantity": "rx",
+   "relative": 0.25,
+   "value": 0.02018725736469514,
+   "unit": "rad",
+   "tolerance": {
+    "rel": 0.01
+   },
+   "precisionNote": "printed \".050\" x 0.40374514729390276 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; figure label at L/4, theta_x GJ / (T L)",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "memberStation",
+   "member": "m",
+   "quantity": "rx",
+   "relative": 0.5,
+   "value": 0.07025165562913907,
+   "unit": "rad",
+   "tolerance": {
+    "rel": 0.002873563218390805
+   },
+   "precisionNote": "printed \".174\" x 0.40374514729390276 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; figure label at L/2",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "memberStation",
+   "member": "m",
+   "quantity": "rx",
+   "relative": 0.75,
+   "value": 0.13525462434345745,
+   "unit": "rad",
+   "tolerance": {
+    "rel": 0.0014925373134328358
+   },
+   "precisionNote": "printed \".335\" x 0.40374514729390276 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; figure label at 3L/4",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "memberStation",
+   "member": "m",
+   "quantity": "Tsv",
+   "relative": 0.25,
+   "value": 35.199999999999996,
+   "unit": "kip in",
+   "tolerance": {
+    "rel": 0.0014204545454545455
+   },
+   "precisionNote": "printed \".352\" x 100 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; figure label of T_sv / T at 0.25 L",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "memberStation",
+   "member": "m",
+   "quantity": "Tsv",
+   "relative": 0.5,
+   "value": 59.099999999999994,
+   "unit": "kip in",
+   "tolerance": {
+    "rel": 0.0008460236886632827
+   },
+   "precisionNote": "printed \".591\" x 100 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; figure label of T_sv / T at 0.5 L",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "memberStation",
+   "member": "m",
+   "quantity": "Tsv",
+   "relative": 0.75,
+   "value": 71.6,
+   "unit": "kip in",
+   "tolerance": {
+    "rel": 0.0006983240223463687
+   },
+   "precisionNote": "printed \".716\" x 100 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; figure label of T_sv / T at 0.75 L",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "memberStation",
+   "member": "m",
+   "quantity": "Tsv",
+   "relative": 1.0,
+   "value": 72.7,
+   "unit": "kip in",
+   "tolerance": {
+    "rel": 0.000687757909215956
+   },
+   "precisionNote": "printed \".727\" x 100 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; figure label of T_sv / T at 1 L",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "memberStation",
+   "member": "m",
+   "quantity": "Tw",
+   "relative": 0.25,
+   "value": 64.8,
+   "unit": "kip in",
+   "tolerance": {
+    "rel": 0.0007716049382716049
+   },
+   "precisionNote": "printed \".648\" x 100 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; figure label of T_wr / T at 0.25 L",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "memberStation",
+   "member": "m",
+   "quantity": "Tw",
+   "relative": 0.5,
+   "value": 40.9,
+   "unit": "kip in",
+   "tolerance": {
+    "rel": 0.0012224938875305623
+   },
+   "precisionNote": "printed \".409\" x 100 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; figure label of T_wr / T at 0.5 L",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "memberStation",
+   "member": "m",
+   "quantity": "Tw",
+   "relative": 0.75,
+   "value": 28.4,
+   "unit": "kip in",
+   "tolerance": {
+    "rel": 0.0017605633802816904
+   },
+   "precisionNote": "printed \".284\" x 100 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; figure label of T_wr / T at 0.75 L",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "memberStation",
+   "member": "m",
+   "quantity": "Tw",
+   "relative": 1.0,
+   "value": 27.3,
+   "unit": "kip in",
+   "tolerance": {
+    "rel": 0.0018315018315018315
+   },
+   "precisionNote": "printed \".273\" x 100 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; figure label of T_wr / T at 1 L",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  }
+ ],
+ "status": "quarantined",
+ "quarantine": {
+  "diagnosis": "13 of 14 targets missed, by 3e-3 to 6e-2 relative (tolerances 7e-4 to 1e-2). Engine (exact member) against print, in the source's units: end twist 0.5176 against 0.515 T L / GJ; end rate of twist 0.7338 against 0.727 T / GJ; bimoment at the fixed end -0.4824 against -0.484 T L; twist at L/4, L/2, 3L/4 0.0509, 0.1740, 0.3370 against 0.050, 0.174, 0.335; T_sv / T at L/4, L/2, 3L/4, L 0.3744, 0.5894, 0.6998, 0.7338 against 0.352, 0.591, 0.716, 0.727 (T_wr / T is the complement). Cause: source value is an approximation with a stated method and no stated error bound - ONE element whose twist is a cubic polynomial, of which the source says on p. 191 that it does not satisfy internal equilibrium and that the accuracy falls with the order of the derivative. Evidence (verification/derive/mgz_warping_diagnosis.py: a member built here by virtual work on a cubic twist field, numerical quadrature): one such member gives 0.5148, 0.7269 and T_sv / T = 0.3520, 0.5905, 0.7155, 0.7269 - the printed numbers to the printed digits; four such members give 0.5176, 0.7337, -0.4824, the engine's values. The printed bimoment -0.484 is the product of the source's rounded matrix entries and rounded end values (-1.600 x 0.515 + 0.467 x 0.727 = -0.4845; the unrounded one-member value is -0.4852). The three printed twist labels are NOT the values of the source's own printed cubic with its printed end values (0.0464, 0.1666, 0.3323); they lie near the exact values, and 0.335 fits neither: an inconsistency of the figure that is not resolved here. The engine's values for this model are confirmed by the ODE oracle (tier A problems derived/warping-*: the same member theory to 1e-11) and by tier D; tier C cannot represent a warping-fixed end."
+ },
+ "limitsNote": "The model has a warping-fixed member end: the foreign solvers of tier C have no warping degree of freedom and cannot represent it (docs/CROSSCHECK.md 3.6)."
+}

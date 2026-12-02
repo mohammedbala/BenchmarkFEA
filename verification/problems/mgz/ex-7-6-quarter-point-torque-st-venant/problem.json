@@ -1,0 +1,122 @@
+{
+ "id": "ex-7-6-quarter-point-torque-st-venant",
+ "title": "Torque at the quarter point of a shaft held at both ends: St. Venant part of the torque, warping free and warping fixed",
+ "tier": "B",
+ "source": {
+  "work": "McGuire, W., Gallagher, R. H., Ziemian, R. D., Matrix Structural Analysis",
+  "edition": "2nd edition (copyright 2014 R. D. Ziemian)",
+  "location": "Example 7.6, figure of T_sv / T",
+  "pages": "pp. 193-194",
+  "notes": "input data and targets read on the cited pages; nothing of the source is reproduced"
+ },
+ "basis": "published",
+ "analysis": "Torsion with restrained warping (analysis.torsion = 'warping'; input format 1.1). The source prints only J and Cw of the shapes; A, Iy, Iz are placeholders that do not enter the torsion of a straight member (A = 20 in^2, I = 100 in^4). E = 29,000 ksi, nu = 0.3, so G = E / 2.6 as in the source's alpha. Members along +X; the source's angle of twist is the member's rx, its rate of twist is psi, T_sv is G J psi. The engine's member is the exact solution of the torsion equation with warping (docs/THEORY.md 18); the source uses an approximate element (cubic twist; it says so on p. 191). W14x68 (J = 3.02 in^4, Cw = 5380 in^6), L = 136 in, twist prevented at both ends; torque T at the quarter point (L/4 from the left end). Two members in one model: 'free' with warping free at both ends, 'fixed' with warping fixed at both ends. Numeric instance T = 100 kip in. The source's values are those of four elements with a cubic twist. Targets: the labels of T_sv / T: warping free 0.163, 0.088, -0.028, -0.088, -0.106 at 0, L/4, L/2, 3L/4, L; warping fixed 0.032, -0.015, -0.025 at L/4, L/2, 3L/4.",
+ "targets": [
+  {
+   "extract": "memberStation",
+   "member": "free",
+   "quantity": "Tsv",
+   "relative": 0.0,
+   "value": 16.3,
+   "unit": "kip in",
+   "tolerance": {
+    "rel": 0.003067484662576687
+   },
+   "precisionNote": "printed \".163\" x 100 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; T_sv / T at 0 L, warping free",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "memberStation",
+   "member": "free",
+   "quantity": "Tsv",
+   "relative": 0.25,
+   "value": 8.799999999999999,
+   "unit": "kip in",
+   "tolerance": {
+    "rel": 0.005681818181818182
+   },
+   "precisionNote": "printed \".088\" x 100 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; T_sv / T at 0.25 L, warping free",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "memberStation",
+   "member": "free",
+   "quantity": "Tsv",
+   "relative": 0.5,
+   "value": -2.8000000000000003,
+   "unit": "kip in",
+   "tolerance": {
+    "rel": 0.017857142857142856
+   },
+   "precisionNote": "printed \"-.028\" x 100 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; T_sv / T at 0.5 L, warping free",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "memberStation",
+   "member": "free",
+   "quantity": "Tsv",
+   "relative": 0.75,
+   "value": -8.799999999999999,
+   "unit": "kip in",
+   "tolerance": {
+    "rel": 0.005681818181818182
+   },
+   "precisionNote": "printed \"-.088\" x 100 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; T_sv / T at 0.75 L, warping free",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "memberStation",
+   "member": "free",
+   "quantity": "Tsv",
+   "relative": 1.0,
+   "value": -10.6,
+   "unit": "kip in",
+   "tolerance": {
+    "rel": 0.0047169811320754715
+   },
+   "precisionNote": "printed \"-.106\" x 100 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; T_sv / T at 1 L, warping free",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "memberStation",
+   "member": "fixed",
+   "quantity": "Tsv",
+   "relative": 0.25,
+   "value": 3.2,
+   "unit": "kip in",
+   "tolerance": {
+    "rel": 0.015625
+   },
+   "precisionNote": "printed \".032\" x 100 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; T_sv / T at 0.25 L, warping fixed",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "memberStation",
+   "member": "fixed",
+   "quantity": "Tsv",
+   "relative": 0.5,
+   "value": -1.5,
+   "unit": "kip in",
+   "tolerance": {
+    "rel": 0.03333333333333333
+   },
+   "precisionNote": "printed \"-.015\" x 100 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; T_sv / T at 0.5 L, warping fixed",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "memberStation",
+   "member": "fixed",
+   "quantity": "Tsv",
+   "relative": 0.75,
+   "value": -2.5,
+   "unit": "kip in",
+   "tolerance": {
+    "rel": 0.02
+   },
+   "precisionNote": "printed \"-.025\" x 100 (unit conversion / common factor of the source); tolerance = half a unit in the last printed digit; T_sv / T at 0.75 L, warping fixed",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  }
+ ],
+ "status": "active",
+ "limitsNote": "Torque inside a member and warping-fixed ends: tier C cannot represent the model (docs/CROSSCHECK.md 3.6)."
+}

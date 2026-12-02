@@ -5,7 +5,7 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
-SCHEMA_PATH = Path(__file__).with_name("benchfea-input-1.0.schema.json")
+SCHEMA_PATH = Path(__file__).with_name("benchfea-input-1.1.schema.json")
 
 
 @lru_cache(maxsize=1)

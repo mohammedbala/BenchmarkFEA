@@ -57,7 +57,7 @@ def _ratio(err: float, scale: float, floor: float = 0.0, tol: float = 0.0) -> fl
     return float(err / scale) if scale > 0.0 else (0.0 if err == 0.0 else float("inf"))
 
 
-def stiffness_displacement_scale(K: np.ndarray, u: np.ndarray, size: float) -> tuple[float, float, float]:
+def stiffness_displacement_scale(K: np.ndarray, u: np.ndarray, size: float, n6: int | None = None) -> tuple[float, float, float]:
     """(force, moment, energy) scales of the products stiffness x displacement of one solution:
     max of |K| |u| over the force rows; the same over the moment rows, at least force scale x ``size``;
     and |u|^T |K| |u|.  They bound the terms the forces (and the strain energy) are summed from, so
@@ -66,8 +66,12 @@ def stiffness_displacement_scale(K: np.ndarray, u: np.ndarray, size: float) -> t
         return 0.0, 0.0, 0.0
     au = np.abs(u)
     ku = np.abs(K) @ au
-    trans = (np.arange(len(u)) % 6) < 3
-    sf, sm = float(ku[trans].max(initial=0.0)), float(ku[~trans].max(initial=0.0))
+    if n6 is None or n6 == len(u):
+        trans = (np.arange(len(u)) % 6) < 3
+        sf, sm = float(ku[trans].max(initial=0.0)), float(ku[~trans].max(initial=0.0))
+    else:                                        # warping DOFs (rows n6 and up) are neither forces nor moments
+        trans = (np.arange(n6) % 6) < 3
+        sf, sm = float(ku[:n6][trans].max(initial=0.0)), float(ku[:n6][~trans].max(initial=0.0))
     return sf, max(sm, sf * size), float(au @ ku)
 
 
@@ -91,11 +95,14 @@ def model_checks(structure, K_members: np.ndarray, factor) -> list[InvariantChec
     out.append(InvariantCheck("stiffness symmetry", sym, SYMMETRY_TOL, sym <= SYMMETRY_TOL,
                               "max |K - K^T| / max |K| of the assembled member stiffness"))
     B = rigid_body_modes(structure.xyz)
+    if structure.nw:                             # a rigid-body motion has no rate of twist
+        B = np.vstack([B, np.zeros((structure.nw, 6))])
     num = np.abs(K_members @ B)
     den = np.abs(K_members) @ np.abs(B)
-    trans = (np.arange(len(B)) % 6) < 3
+    trans = structure.kind == 0
     rb = 0.0
-    for rows in (trans, ~trans):                 # force rows and moment rows have different units
+    for rows in (trans, structure.kind == 1) + ((structure.kind == 2,) if structure.nw else ()):
+        # force rows, moment rows (and bimoment rows) have different units
         if rows.any():
             rb = max(rb, _ratio(float(num[rows].max()), float(den[rows].max())))
     out.append(InvariantCheck("rigid-body modes", rb, RIGID_BODY_TOL, rb <= RIGID_BODY_TOL,
@@ -116,12 +123,11 @@ def solution_checks(structure, K_members, loads, solution, recoveries, applied) 
     ``loads.applied_resultant(model, loads)``."""
     model = structure.model
     tol = float(model.analysis.equilibrium_tolerance)
-    n = structure.n
     out = [InvariantCheck("linear solve residual", solution.residual, RESIDUAL_TOL, solution.residual <= RESIDUAL_TOL,
                           "backward error of the solve: max |K_ff u_f - rhs| / max (|K_ff| |u_f| + |rhs|)")]
     # ---- global equilibrium: applied loads (from their definitions) + reactions
     R, A = applied
-    react = solution.reactions.reshape(-1, 6)
+    react = solution.reactions[:structure.n6].reshape(-1, 6)
     Rr, Ar = np.zeros(6), np.zeros(6)
     for k in range(len(react)):
         f, mo = react[k, :3], react[k, 3:]
@@ -135,7 +141,7 @@ def solution_checks(structure, K_members, loads, solution, recoveries, applied) 
     fscale = max(float(A[:3].max()), float(Ar[:3].max()))
     mscale = max(float(A[3:].max()), float(Ar[3:].max()))
     fscale, mscale = max(fscale, mscale / Lc), max(mscale, fscale * Lc)
-    Sf, Sm, Se = stiffness_displacement_scale(K_members, solution.u, Lc)       # round-off floors
+    Sf, Sm, Se = stiffness_displacement_scale(K_members, solution.u, Lc, structure.n6)       # round-off floors
     for name, sl in (("global force equilibrium", slice(0, 3)), ("global moment equilibrium", slice(3, 6))):
         scale = mscale if sl.start else fscale
         v = _ratio(float(np.abs(tot[sl]).max()), scale, Sm if sl.start else Sf, tol)
@@ -145,30 +151,52 @@ def solution_checks(structure, K_members, loads, solution, recoveries, applied) 
                                   + (" (at least force scale x model size)" if sl.start
                                      else " (at least moment scale / model size)")))
     # ---- joint equilibrium from the recovered member end forces
-    g = loads.nodal + solution.reactions + solution.constraint_forces
-    absum = np.abs(loads.nodal) + np.abs(solution.reactions) + np.abs(solution.constraint_forces)
+    nodal = structure.pad(loads.nodal) if structure.nw else loads.nodal
+    g = nodal + solution.reactions + solution.constraint_forces
+    absum = np.abs(nodal) + np.abs(solution.reactions) + np.abs(solution.constraint_forces)
     fmax = mmax = 0.0
     for mid, rec in recoveries.items():
         e = structure.elements[mid]
         fn = e.G.T @ rec.end_forces                          # forces on the member at its nodes, global
         g[e.dofs] -= fn
         absum[e.dofs] += np.abs(fn)
-    trans = (np.arange(n) % 6) < 3
-    fmax, mmax = float(absum[trans].max(initial=0.0)), float(absum[~trans].max(initial=0.0))
+        if len(e.wdofs):                                     # bimoments at the shared warping DOFs
+            g[e.wdofs] -= rec.warping_forces
+            absum[e.wdofs] += np.abs(rec.warping_forces)
+    trans, rots = structure.kind == 0, structure.kind == 1
+    fmax, mmax = float(absum[trans].max(initial=0.0)), float(absum[rots].max(initial=0.0))
     fmax, mmax = max(fmax, mmax / Lc), max(mmax, fmax * Lc)
     jf = _ratio(float(np.abs(g[trans]).max(initial=0.0)), fmax, Sf, tol)
-    jm = _ratio(float(np.abs(g[~trans]).max(initial=0.0)), mmax, Sm, tol)
-    worst = int(np.argmax(np.abs(g) / np.where(trans, max(fmax, 1e-300), max(mmax, 1e-300)))) if n else 0
+    jm = _ratio(float(np.abs(g[rots]).max(initial=0.0)), mmax, Sm, tol)
+    n6 = structure.n6
+    worst = int(np.argmax(np.abs(g[:n6]) / np.where(trans[:n6], max(fmax, 1e-300), max(mmax, 1e-300)))) if n6 else 0
     v = max(jf, jm)
-    out.append(InvariantCheck("joint equilibrium", v, tol, v <= tol,
-                              "nodal loads + reactions + constraint forces - member end forces at every node; "
-                              f"largest residual at node {structure.node_ids[worst // 6] if n else '-'}"))
+    detail = ("nodal loads + reactions + constraint forces - member end forces at every node; "
+              f"largest residual at node {structure.node_ids[worst // 6] if n6 else '-'}")
+    if structure.nw:
+        # bimoment balance of the two member ends at every shared warping DOF; scale: the largest
+        # bimoment, at least moment scale x model size (a bimoment is a moment times a lever arm)
+        wd = structure.kind == 2
+        jb = _ratio(float(np.abs(g[wd]).max(initial=0.0)), max(float(absum[wd].max(initial=0.0)), mmax * Lc),
+                    Sm * Lc, tol)
+        v = max(v, jb)
+        detail += "; and the sum of the member end bimoments at every shared warping degree of freedom"
+    out.append(InvariantCheck("joint equilibrium", v, tol, v <= tol, detail))
     # ---- member closures
     fc = mc = dc = rc = 0.0
     fs = ms = ds = rs = 0.0
+    twist = []
     for mid, rec in recoveries.items():
         fc, mc = max(fc, float(np.abs(rec.force_closure[:3]).max())), max(mc, float(np.abs(rec.force_closure[3:]).max()))
-        dc, rc = max(dc, float(np.abs(rec.disp_closure[:3]).max())), max(rc, float(np.abs(rec.disp_closure[3:]).max()))
+        dc = max(dc, float(np.abs(rec.disp_closure[:3]).max()))
+        if rec.twist_scale > 0.0:
+            # warping member: its twist closure and (rate of twist x member length, a rotation) are judged
+            # with the round-off floor of the terms they are summed from (torsion.closure_scale)
+            twist.append((max(abs(float(rec.disp_closure[3])), abs(rec.psi_closure) * structure.elements[mid].length),
+                          rec.twist_scale))
+            rc = max(rc, float(np.abs(rec.disp_closure[4:]).max()))
+        else:
+            rc = max(rc, float(np.abs(rec.disp_closure[3:]).max()))
         fs, ms = max(fs, float(np.abs(rec.forces[:, :3]).max())), max(ms, float(np.abs(rec.forces[:, 3:]).max()))
         ds, rs = max(ds, float(np.abs(rec.displacements[:, :3]).max())), max(rs, float(np.abs(rec.displacements[:, 3:]).max()))
     fs, ms = max(fs, ms / Lc), max(ms, fs * Lc)
@@ -176,7 +204,7 @@ def solution_checks(structure, K_members, loads, solution, recoveries, applied) 
     v = max(_ratio(fc, fs, Sf, tol), _ratio(mc, ms, Sm, tol))
     out.append(InvariantCheck("member equilibrium", v, tol, v <= tol,
                               "resultants integrated from end i to end j minus the end forces at j"))
-    v = max(_ratio(dc, ds), _ratio(rc, rs))
+    v = max([_ratio(dc, ds), _ratio(rc, rs)] + [_ratio(err, rs, floor, tol) for err, floor in twist])
     out.append(InvariantCheck("member compatibility", v, tol, v <= tol,
                               "displacements integrated from end i (through the end springs) minus the "
                               "displacement of end j"))
@@ -218,21 +246,31 @@ def superposition_arrays(model) -> dict:
     la = LinearAnalysis(model)
     st = la.structure
     Lc = st.size if st.size > 0.0 else 1.0
-    trans = (np.arange(st.n) % 6) < 3
+    trans, rots = st.kind == 0, st.kind == 1
 
     def solve(loads, combination=None):
         sol, rec = la.solve_loads(loads) if combination is None else la.solve_combination(combination)
-        parts = {"displacements": sol.u, "reactions (forces)": sol.reactions[trans],
-                 "reactions (moments)": sol.reactions[~trans]}
+        parts = {"displacements": sol.u[:st.n6], "reactions (forces)": sol.reactions[trans],
+                 "reactions (moments)": sol.reactions[rots]}
+        if st.nw:
+            parts["shared rates of twist"] = sol.u[st.n6:]
         for mid, r in rec.items():
             parts[f"member {mid}: station forces"] = r.forces[:, :3]
             parts[f"member {mid}: station moments"] = r.forces[:, 3:]
             parts[f"member {mid}: station displacements"] = r.displacements
-        gf, gm, _ = stiffness_displacement_scale(la.K, sol.u, Lc)
+            if r.torsion is not None and st.nw:
+                parts[f"member {mid}: station bimoments"] = r.torsion.B
+                parts[f"member {mid}: station rates of twist"] = r.torsion.psi
+        gf, gm, _ = stiffness_displacement_scale(la.K, sol.u, Lc, st.n6)
         floors = {"reactions (forces)": gf, "reactions (moments)": gm}
         for mid, (sf, sm) in _member_scales(la, sol.u, loads).items():
             floors[f"member {mid}: station forces"] = sf
             floors[f"member {mid}: station moments"] = sm
+            if f"member {mid}: station bimoments" in parts:
+                floors[f"member {mid}: station bimoments"] = sm * la.elements[mid].length
+                # a rate of twist is a torque / (G J): its rounding error is that of the torque
+                floors[f"member {mid}: station rates of twist"] = sm / rec[mid].torsion.GJ
+                floors["shared rates of twist"] = max(floors.get("shared rates of twist", 0.0), sm / rec[mid].torsion.GJ)
         return parts, floors
 
     out = {}
@@ -269,7 +307,12 @@ def superposition_check(model, tolerance: float = 1.0e-9) -> list[InvariantCheck
     stiffness x displacement in both results; their difference divided by either of them is a ratio of
     two rounding errors.  The floor accepts a difference only up to ROUND_OFF x S, the rounding error of
     the evaluations compared; an array whose own forces exceed ROUND_OFF x S / tolerance is measured
-    against its own size, as before."""
+    against its own size, as before.
+
+    With warping torsion the same holds for the bimoments (S = the member's moment scale x its length)
+    and for the rates of twist, at the stations and at the shared degrees of freedom: a rate of twist is
+    a torque divided by G J, so S = the member's moment scale / (G J) (the largest of the warping
+    members for the shared ones).  In a warping member without torsion they are rounding errors."""
     out = []
     for cid, rows in superposition_arrays(model).items():
         v, worst = 0.0, ""
@@ -310,7 +353,8 @@ def reciprocity_check(model, pairs=None, tolerance: float = 1.0e-9, max_pairs: i
         r = _ratio(abs(dab - dba), float(np.sqrt(abs(cols[a][a] * cols[b][b]))))
         if r >= v:
             v, worst = r, (a, b)
-    names = "" if worst is None else " and ".join(f"{st.node_ids[g // 6]}.{'ux uy uz rx ry rz'.split()[g % 6]}"
-                                                    for g in worst)
+    names = "" if worst is None else " and ".join(
+        f"{st.node_ids[g // 6]}.{'ux uy uz rx ry rz'.split()[g % 6]}" if g < st.n6 else f"warping DOF {g - st.n6}"
+        for g in worst)
     return InvariantCheck("reciprocity (Maxwell-Betti)", v, tolerance, v <= tolerance,
                           f"{len(gp)} DOF pairs; largest |d_ab - d_ba| / sqrt(d_aa d_bb) for {names}")

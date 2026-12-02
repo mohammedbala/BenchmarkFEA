@@ -164,6 +164,20 @@ Implemented
   check of AISC 360-22, and the screening record can never have tier-F
   coverage (it cites an engine rule), so design results that rest on it are
   never a verified reference.
+  With ``analysis.torsion = "warping"`` the analysis does give the bimoment
+  and the St. Venant and warping parts of the torque, and
+  ``design.demands.torsional_stresses_i`` computes the elastic stresses of an
+  I-shape from them.  H3.3 is still not implemented -- when it applies, which
+  stresses enter and what the buckling stress is are open questions
+  (docs/OPEN_QUESTIONS.md) -- so the member gets the SAME two records by the
+  same engine rule on the torsional moment T; they then say that the analysis
+  had warping torsion and list the computed stresses as information
+  ("computed, not checked").  One thing differs: the torque that the rule
+  screens is the larger of |T| and the St. Venant part |Tsv| of the torque,
+  because the rule is about the St. Venant shear stress and a member with
+  restrained or continuous warping can carry a St. Venant torque (balanced by
+  the warping torque) with no net torque at all.  The warping normal stress is
+  NOT part of the engine rule, with either theory.
 
   tau_t (derived here, uniform torsion of thin-walled sections):
   - open section (I-shape): for a narrow rectangle b x t under twist rate
@@ -192,6 +206,7 @@ from ...results import DesignCheck
 from ..base import LENGTH, NONE, OK, STRESS, TEXT, DesignContext, Demand, limit_check, missing, not_checked, \
     positive, strength_check
 from ..section import BOX, I_SHAPE, RECT_HSS, ROUND_HSS
+from ..demands import ZERO_FORCE, force_scales
 from . import d_tension, e_compression, f_flexure, g_shear
 
 MOMENT = "moment"
@@ -804,10 +819,13 @@ def torsion(ctx: DesignContext, demand: Demand) -> list:
     either the H3.2 record that the torsional effects are neglected (Tr <= 0.2 Tc) or the interaction of
     Eq. H3-6; any other member -> H3.3 is not implemented (:func:`_non_hss_torsion`)."""
     mo = f_flexure.moments(demand)
-    if mo is None or mo.Tr == 0.0:
+    if mo is None:
+        return []
+    ws = _warping_state(demand)
+    if mo.Tr == 0.0 and not (ws and ws["present"]):
         return []
     if ctx.section.shape not in (RECT_HSS, ROUND_HSS):
-        return _non_hss_torsion(ctx, demand, mo)
+        return _non_hss_torsion(ctx, demand, mo, ws)
     c = torsional_strength(ctx, demand, mo)
     if c.status != OK:
         return [c]
@@ -836,12 +854,61 @@ _OUTSIDE = ("torsion in this member is OUTSIDE THE IMPLEMENTED SCOPE: the member
             "three limit states is checked")
 
 
-def _non_hss_torsion(ctx: DesignContext, demand: Demand, mo) -> list:
+_OUTSIDE_WARPING = (
+    "torsion in this member is OUTSIDE THE IMPLEMENTED SCOPE: the member is not an HSS, so AISC 360-22 "
+    "H3.3 applies, which limits the normal stress (Eq. H3-7), the shear stress (Eq. H3-8) and a buckling "
+    "stress 'determined by analysis' (Eq. H3-9) under torsion combined with the other forces. The analysis "
+    "was made with warping torsion and gives the bimoment and the St. Venant and warping parts of the torque; "
+    "where the record lists stresses computed from them, they are computed quantities only. H3.3 itself is not "
+    "implemented (which stresses enter, when the section applies and the buckling stress, for which the "
+    "Specification has no expression, are open questions): none of the three limit states is checked")
+
+
+def _warping_state(demand: Demand):
+    """With ``analysis.torsion = "warping"`` (``Demand.extra["torsion"]``): is there any torsion in the
+    member -- a St. Venant or warping torque, or a bimoment -- above the zero rule of
+    ``design.demands`` (moments against M_ref, the bimoment against M_ref x L)?  A member can carry a
+    bimoment and equal and opposite St. Venant and warping torques with NO net torque (beyond the last
+    torque of a continuous line), so the torsional moment alone does not tell.  ``None`` without a
+    warping-torsion record."""
+    e = demand.extra or {}
+    t = e.get("torsion")
+    if t is None:
+        return None
+    x = np.asarray(e["x"], float)
+    _, mref = force_scales(x, e["forces"])
+    L = float(x[-1] - x[0]) if len(x) else 0.0
+    peak = {k: float(np.abs(np.asarray(t[k], float)).max(initial=0.0)) for k in ("B", "Tsv", "Tw")}
+    present = (peak["Tsv"] > ZERO_FORCE * mref or peak["Tw"] > ZERO_FORCE * mref
+               or peak["B"] > ZERO_FORCE * mref * L)
+    details = {}
+    st = e.get("torsionStresses")
+    if st is not None:
+        for key, label in (("sigma_w", "warping normal stress at the flange tips"),
+                           ("tau_w", "warping shear stress in the flange"),
+                           ("tau_t_flange", "St. Venant shear stress in the flange"),
+                           ("tau_t_web", "St. Venant shear stress in the web")):
+            v = np.asarray(st[key], float)
+            k = int(np.argmax(v)) if v.size else 0
+            details[f"{label}, largest over the stations (computed, not checked)"] = (
+                float(v[k]) if v.size else 0.0, STRESS)
+            details[f"{label}: position"] = (float(st["x"][k]) if v.size else 0.0, LENGTH)
+    return {"present": bool(present), "peak": peak, "details": details}
+
+
+def _non_hss_torsion(ctx: DesignContext, demand: Demand, mo, ws=None) -> list:
     """H3.3 is not implemented (module docstring): a torsional moment that is not negligible by the ENGINE
     rule makes the member ``notChecked``; a negligible one is recorded as an advisory screening.  Both
-    records say that torsion in the member is outside the implemented scope."""
-    kw = dict(demand=mo.Tr, dimension=MOMENT, combination=demand.combination, x=mo.x_Tr)
-    scope = _OUTSIDE
+    records say that torsion in the member is outside the implemented scope.  ``ws``: the warping-torsion
+    state of :func:`_warping_state` (``analysis.torsion = "warping"``): the records and the rule are the
+    same; the torque screened is then the larger of the torsional moment and the St. Venant part of the
+    torque (the rule is about the St. Venant shear stress, and with restrained warping a member can
+    carry a St. Venant torque without any net torque), and the stresses computed from the analysis are
+    listed as information."""
+    T = mo.Tr if ws is None else max(mo.Tr, ws["peak"]["Tsv"])
+    x_T = mo.x_Tr if ws is None or T == mo.Tr else None
+    kw = dict(demand=T, dimension=MOMENT, combination=demand.combination, x=x_T)
+    scope = _OUTSIDE if ws is None else _OUTSIDE_WARPING
     if ctx.section.shape == BOX:
         scope += ("; H3.1 and H3.2 are written for HSS and are not applied to a built-up box section")
     rule = (f"engine rule (not an AISC rule): torsion is neglected only when the St. Venant shear stress estimate "
@@ -849,19 +916,25 @@ def _non_hss_torsion(ctx: DesignContext, demand: Demand, mo) -> list:
     if not positive(ctx.Fy):
         return [not_checked(NAME_TORSION, CLAUSE_TORSION, f"{scope}; no Fy to screen the torsional moment ({rule})",
                             ctx, **kw)]
-    tau, how = torsional_shear_stress(ctx.section, mo.Tr)
+    tau, how = torsional_shear_stress(ctx.section, T)
     if tau is None:
         return [not_checked(NAME_TORSION, CLAUSE_TORSION, f"{scope}; the torsional shear stress cannot be "
                             f"screened ({how}); {rule}", ctx, **kw)]
     limit = TORSION_NEGLIGIBLE * 0.6 * ctx.Fy
-    inputs = {**ctx.inputs("Fy"), "T": (mo.Tr, MOMENT, "derived: analysis results")}
+    inputs = {**ctx.inputs("Fy"), "T": (T, MOMENT, "derived: analysis results" if ws is None else
+                                        "derived: analysis results (the larger of the torsional moment and the "
+                                        "St. Venant part of the torque)")}
     details = {"tau_t": (tau, STRESS), "formula": (how, TEXT), "limit = 0.01 x 0.6 Fy": (limit, STRESS)}
+    if ws is not None:
+        details.update(ws["details"])
+        details["torsional moment T"] = (mo.Tr, MOMENT)
+        details["St. Venant part of the torque, largest"] = (ws["peak"]["Tsv"], MOMENT)
     if tau <= limit:
         c = limit_check(NAME_TORSION_SCREEN, CLAUSE_TORSION + "; engine screening rule", ctx, value=tau,
                         limit=limit, dimension=STRESS, advisory=True, inputs=inputs, details=details,
                         notes=["the torsional moment is neglected in the member checks: " + rule, scope,
                                "this record is not a check of AISC 360-22"])
-        c.combination, c.x = demand.combination, mo.x_Tr
+        c.combination, c.x = demand.combination, x_T
         return [c]
     return [not_checked(NAME_TORSION, CLAUSE_TORSION, f"{scope}; the torsional moment is not negligible "
                         f"(tau_t = {tau:.4g} > {limit:.4g}; {rule})", ctx, inputs=inputs, details=details, **kw)]

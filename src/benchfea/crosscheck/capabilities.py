@@ -26,6 +26,7 @@ FEATURES = (
     "loadMemberUniform", "loadMemberPartialUniform", "loadMemberLinearlyVarying", "selfWeight",
     "secondOrder", "secondOrderWithShearDeformation", "geometricStiffness", "axialForceIteration",
     "linearBuckling", "tensionCompressionOnly", "stiffnessReduction", "notionalLoads",
+    "warpingTorsion", "loadMemberTorque",
 )
 
 SOURCES = {
@@ -140,6 +141,11 @@ CAPABILITIES = {
         "tensionCompressionOnly": _e("unsupported", "not implemented in the translator", "source"),
         "stiffnessReduction": _e("exact", "stiffnesses scaled by the translator; a 'computed' tau_b must be supplied"),
         "notionalLoads": _e("unsupported", "must be supplied by the caller as nodal loads", "source"),
+        "warpingTorsion": _e("unsupported", "elasticBeamColumn has no warping degree of freedom (torsion G J / L). "
+                                            "A model whose warping members all have both warping ends free and no "
+                                            "torque load is exactly a St. Venant model and is translated as such "
+                                            "(exact); any other warping model is not representable", "source"),
+        "loadMemberTorque": _e("unsupported", "a torque distributed along a member is not translated", "source"),
     },
     "pynite": {
         "elementFormulation": _e("exact", "add_member with add_section(A, Iy, Iz, J)"),
@@ -181,6 +187,11 @@ CAPABILITIES = {
                                                     "translator does not use them", "source"),
         "stiffnessReduction": _e("exact", "stiffnesses scaled by the translator; a 'computed' tau_b must be supplied"),
         "notionalLoads": _e("unsupported", "must be supplied by the caller as nodal loads", "source"),
+        "warpingTorsion": _e("unsupported", "members have no warping degree of freedom (torsion G J / L). A model "
+                                            "whose warping members all have both warping ends free and no torque "
+                                            "load is exactly a St. Venant model and is translated as such (exact); "
+                                            "any other warping model is not representable", "source"),
+        "loadMemberTorque": _e("unsupported", "a torque distributed along a member is not translated", "source"),
     },
     "frame3dd": {f: _e("not-run", "not executed in this project (no binary; GPL program)", "source")
                  for f in FEATURES},

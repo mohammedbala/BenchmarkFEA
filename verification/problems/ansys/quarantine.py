@@ -8,6 +8,19 @@ verification/derive/vendor_reference.py.
 """
 
 QUARANTINE = {
+    "vm222-warping-torsion-bar":
+        "Quarantined because the STATEMENT does not settle the end conditions; every target of the reading "
+        "modelled is met. The page's text calls the bar 'a cantilever I-beam' that 'is fixed at both ends', and does "
+        "not say whether 'fixed' includes the warping of the end sections; its sketch was not readable and the paper "
+        "it cites was not opened. Midspan twist under the stated loading, computed here with the torsion line of the "
+        "ODE oracle for each reading: twist and warping prevented at both ends 0.329262e-3 rad; twist prevented at "
+        "both ends and warping free 1.227112e-3 rad; cantilever with twist and warping prevented at one end "
+        "2.738489e-3 rad at midspan (6.275208e-3 rad at the free end). The page's printed target is 0.3293E-03: only "
+        "the first reading reproduces it (difference 3.8e-8 rad, tolerance 5e-8), and the model holds that reading. "
+        "The reading was therefore chosen with the printed target in view: a pass would be a reproduction by "
+        "construction of the reading, not evidence, so the problem is not counted as passed. Engine against the "
+        "oracle for this reading: 1e-12 on every target. The question whether this page may be used as a tier-B "
+        "statement on that reading is with the project owner (docs/OPEN_QUESTIONS.md).",
     "vm2-beam-with-overhangs-vendor-printed":
         "Missed by 3.5e-4 relative: engine moment -6,000,000 lb in, i.e. a stress of -11,403.95 psi; printed target "
         "-11400.000 psi. The page prints a value rounded to three significant figures (evidently the textbook's "

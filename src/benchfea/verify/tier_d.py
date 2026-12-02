@@ -24,6 +24,11 @@ integration     interior station from an integration of the member differential 
                 are computed from the finished reference solution, so that a station value that is
                 wrong in the results (and that tier C, which compares node displacements, reactions
                 and end forces, cannot see) fails the tier.
+warping torsion only with ``analysis.torsion = "warping"`` (``stations.station_torsion``): the
+                resolved warping conditions against the joint rule, the end conditions, the
+                bimoment balance at shared warping degrees of freedom, and the twist, rate of
+                twist, bimoment and torques at every station against an integration of the
+                torsion equations between the two end stations (a boundary value problem).
 """
 from __future__ import annotations
 
@@ -33,7 +38,7 @@ from ..solve.invariants import reciprocity_check, superposition_check
 from .common import ONE_SIDED
 from .policy import POLICY
 from .record import TierResult
-from .stations import station_deflections, station_statics
+from .stations import station_deflections, station_statics, station_torsion
 
 __all__ = ["tier_d", "REQUIRED_INVARIANTS"]
 
@@ -92,12 +97,23 @@ def tier_d(model, results) -> TierResult:
     # ---- station deflections, moments and shears by integrating the member equations (no solver code)
     sd = station_deflections(model, results, POLICY["D"]["stationIntegration"])
     extra["stationIntegration"] = sd
-    only_not_evaluated = (not failed and not st["failed"] and not sd["failed"]
-                          and bool(st["notEvaluated"] or sd["notEvaluated"]))
+    # ---- warping torsion from the finished results (only with analysis.torsion = "warping")
+    wt = station_torsion(model, results, POLICY["D"]["stationIntegration"])
+    if wt.get("applies"):
+        extra["stationTorsion"] = wt
+    only_not_evaluated = (not failed and not st["failed"] and not sd["failed"] and not wt["failed"]
+                          and bool(st["notEvaluated"] or sd["notEvaluated"] or wt["notEvaluated"]))
     failed += ["station statics: " + f for f in st["failed"]]
     failed += ["station statics, not evaluated: " + f for f in st["notEvaluated"]]
     failed += ["station integration: " + f for f in sd["failed"]]
     failed += ["station integration, not evaluated: " + f for f in sd["notEvaluated"]]
+    failed += ["warping torsion: " + f for f in wt["failed"]]
+    failed += ["warping torsion, not evaluated: " + f for f in wt["notEvaluated"]]
+    if wt["largest"].get("value", 0.0) > 0.0:
+        w = wt["largest"]
+        worst_by_name["warping torsion"] = {
+            "what": f"warping torsion ({w.get('quantity')}, {w.get('where')})", "combination": w.get("combination"),
+            "value": float(w["value"]), "tolerance": float(w["tolerance"]), "ratio": float(w["value"] / w["tolerance"])}
     if sd["largest"].get("value", 0.0) > 0.0:
         w = sd["largest"]
         worst_by_name["station integration"] = {

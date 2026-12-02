@@ -70,10 +70,24 @@ straight line of frame members parallel to a global axis** (single member, conti
 supports and support springs, imposed displacements, every load type, bending releases that form an
 internal hinge or a released end at a rotation-fixed end node, first order with or without shear
 deformation, second order without shear deformation and with a piecewise constant axial force, stiffness
-reduction with a given τ_b. The engine is compared with the oracle at every node (displacements,
-reactions) and at every result station (six forces, three displacements). A combination the oracle cannot
+reduction with a given τ_b, torsion with restrained warping (`analysis.torsion: "warping"`). The engine
+is compared with the oracle at every node (displacements, reactions) and at every result station (six
+forces, three displacements; for a member with warping torsion also the twist, the rate of twist, the
+bimoment and the St. Venant and warping parts of the torque). A combination the oracle cannot
 represent is left to the other tiers and named in the record; buckling factors are not covered by the
 automatic comparison (they are covered by registered problems).
+
+*Warping torsion.* With `analysis.torsion: "warping"` the torsion of the line is the four-state boundary
+value problem of `benchfea.oracle.TorsionLine` (twist, rate of twist, bimoment, torque; CROSSCHECK.md 2)
+instead of the uniform-torsion bar. The warping condition of every member end comes from the joint rule
+as re-implemented in `benchfea.crosscheck.warping` (written from the documented rule, no solver code);
+the conditions the engine resolved are compared with it, and a difference fails the tier. Scales: the
+twist at the stations belongs to the rotations; the rate of twist is measured against the largest
+rotation over the length of the line, the bimoment against the largest torque of the line times
+min(L, 1/k), k = √(GJ/EC_w), which is the bimoment such a torque produces at a restrained end. A line
+with kL above 500 is outside the range the torsion oracle resolves and is left to the other tiers, like
+any combination the oracle cannot represent. The same four equations are the beam under tension, and the
+beam oracle solves them too; `tests/test_oracle_torsion.py` holds that comparison.
 
 Targets of a registered tier-A problem are "derived here": computed in this repository (by the oracle, or
 by a numerically solved characteristic equation) with the script kept in `verification/derive/`. They are
@@ -130,8 +144,20 @@ when tier A passes. With the solvers available this concerns in particular: shea
 none; OpenSees only first order), partial axial / shear / torsion releases (PyNite), rigid offsets in a
 second-order analysis, **rigid links and diaphragms in a second-order analysis** (PyNite's stiff-member
 emulation solves the rigid-body problem, the engine and OpenSees the linear constraint: CROSSCHECK.md
-3.5), second-order analyses whose foreign discretisation error bound exceeds the limit, and **linear
-buckling** (neither translator computes buckling factors).
+3.5), second-order analyses whose foreign discretisation error bound exceeds the limit, **linear
+buckling** (neither translator computes buckling factors), **warping torsion with a warping-fixed or
+continuous member end or with torque inside a member, and any distributed torque load** (no foreign
+solver has a warping degree of freedom; CROSSCHECK.md 3.6).
+
+*Warping torsion.* A model with `analysis.torsion: "warping"` in which every member that could warp has
+both warping ends free and carries no torque load is exactly a St. Venant model — the same mathematical
+problem the foreign solvers always solve, with bit-identical engine results — and is cross-checked like
+any other model, without a substitution. Every other warping model is `not-representable`: it is not
+cross-checked and not publishable as verified, whatever tiers A, D and E say. Two ways of giving such a
+model to the foreign solvers (a member with an effective torsion constant; a substitute structure of
+flange beams) were examined in a pilot and are **not** part of the pipeline: the first passed, the second
+failed, and both touch the rule of the next paragraphs; the decision is the project owner's
+(CROSSCHECK.md 3.6, OPEN_QUESTIONS.md).
 
 Substitutions (each use is written into the record under `substitutions`; none is silent). They concern
 quantities the engine derives from its own solution and that a foreign solver cannot recompute; in each
@@ -213,6 +239,26 @@ read:
   axis at each end must equal the node displacement carried over the rigid offset. Tolerance 10⁻⁶, as for the ODE
   oracle of tier A.
 
+* **warping torsion** (only with `analysis.torsion: "warping"`; `stations.station_torsion`) — per member
+  with a warping-torsion record: G·J and E·C_w against the model data; the resolved warping condition of
+  both ends against the joint rule re-implemented in the verification layer; B = 0 at a free end, ψ = 0
+  at a fixed end, the end bimoments against the station values, the bimoment reaction of a warping-fixed
+  support; at every shared warping degree of freedom the same ψ in both member ends and **bimoment
+  balance** (the two end bimoments sum to zero: no external bimoment exists); the twist of each member
+  end against the rotation of its node; T_sv = G·J·ψ and T = T_sv + T_w at every station; and a
+  **station integration of the torsion equations** φ′ = ψ, E·C_w·ψ′ = B, B′ = G·J·ψ − T, T′ = −m between
+  the first and the last station, compared at every station: twist, rate of twist, bimoment, torque and
+  its two parts. The integration is a boundary value problem (the torsion line of the ODE oracle, with
+  the twists and rates of twist of the two end stations and the torque loads from the load definitions):
+  a forward initial value problem would amplify round-off by e^(kL). A member with both warping ends free
+  and no torque load is compared with the statement of uniform torsion instead (B = T_w = 0, ψ = T/GJ,
+  linear twist). Tolerance 10⁻⁶, the one of the station integration. Scales: torques against the largest
+  station moment of the combination; twist, rate of twist and bimoment against T·L/GJ, T/GJ and
+  T·min(L, 1/k) for the largest torque T of the warping members of the combination (and never less than
+  the largest stored value). A member whose kL exceeds the range of the oracle is "not evaluated", which
+  fails the tier with category `error`. With `"uniform"` torsion the check does not apply and leaves no
+  entry in the record. Station statics treats a distributed torque load like any line load (T′ = −m).
+
 At a point load the results hold a station for the limit from the left and one for the limit from the
 right; a regular station that falls on the load within round-off of its position adds a third, whose side
 is decided by an ulp. A station at a point load is therefore compared with both limits and the nearer
@@ -220,7 +266,8 @@ one counts, and the stations of the point together must show both (a jump that i
 fails). Tier A compares such a station with the nearer limit of the oracle in the same way.
 
 A station value that is wrong in the results therefore fails tier D even when every node value is right
-(regression tests: `tests/test_verify_stations.py`). Scales: the largest station force, the largest
+(regression tests: `tests/test_verify_stations.py`; for the bimoment, the rate of twist, the twist and
+the two parts of the torque falsified at one station: `tests/test_verify_warping.py`). Scales: the largest station force, the largest
 station moment and the largest member-axis displacement of the combination (a quantity that is zero in
 the whole model, such as the moments of a truss, gets a floor of 10⁻⁶ × the other scale × the model size,
 so that round-off is not turned into a ratio).
@@ -234,7 +281,7 @@ the feature is present:
 | check | applies when | equivalent model | tolerance |
 |---|---|---|---|
 | `designVariables` | always | every K factor, unbraced length, C_b, C_m, method changed | every analysis result **bitwise identical** |
-| `memberSplit` | a frame member can be cut | members cut in two at a result station (loads, releases, offsets carried over) | 10⁻⁸ first order, 10⁻⁶ iterated analyses |
+| `memberSplit` | a frame member can be cut | members cut in two at a result station (loads, releases, offsets carried over; with warping torsion the stated warping condition of each end stays with its piece and the cut is continuous by the joint rule) | 10⁻⁸ first order, 10⁻⁶ iterated analyses |
 | `rigidOffsets` | rigid end offsets | offset replaced by an added node and a stub member, stiffness ×10 per level | limit vs engine 10⁻⁵ |
 | `constraints` | rigid links / diaphragms | constraint replaced by stiff members (diaphragm links released out of plane) | limit vs engine 10⁻⁵ |
 | `fullReleases` | full releases on frame members | release replaced by a connection spring going to zero | limit vs engine 10⁻⁵ |
@@ -259,7 +306,11 @@ closer than 10⁻³ of the member length to a point load or to the end of a part
 to a load position leaves a sliver between the new joint and the load, and the stiffness contrast of
 that sliver makes the *substitute* ill-conditioned (measured: a point load 10⁻⁵ L beside the cut is
 refused as "almost a mechanism" — Ziemian frame 2). A member without such a station is skipped with
-that reason. The comparison tolerance is not affected.
+that reason. The comparison tolerance is not affected. With warping torsion the split compares, besides
+the node results and the station forces at the cut, the twist, the rate of twist and the bimoment of
+the original member at the cut station with the end of the first piece (each relative to the largest
+such value of the combination), and `designVariables` requires the torsion arrays to be bitwise
+identical as well.
 
 ### Tier F — design checks
 
@@ -362,25 +413,46 @@ HSS whose torsional strength is governed by buckling, so a model that uses one o
 design reference.
 
 **Torsion in a member that is not an HSS is outside the implemented scope, and such a model has no
-verified design reference.** Section H3.3 needs the warping stresses of the cross-section and a buckling
-stress "determined by analysis"; the analysis has neither ([LIMITS.md](../LIMITS.md) 3.4). An I-shape or a
-built-up box with a torsional moment therefore gets either `notChecked` or, below the engine's own
-threshold, an advisory record whose clause is `H3.3 (not implemented); engine screening rule`. Its items
-are `Sec. H3.3` and `engine rule: screening rule`; neither is in the registry and neither can be: the rule
-is the engine's, not the Specification's, so there is nothing in AISC 360-22 to work by hand and nothing in
-the Design Examples to reproduce (Example H.6, the W-shape, takes its stresses from charts of AISC Design
-Guide 9, which was not opened, and from a warping analysis the engine does not have). **Decision under the
-tier F rule, which is unchanged:** a used check that is `notChecked`, or that cites an item without
-coverage, fails the tier; the screening record is such a check whenever the torsional moment is more than a
-round-off number. So the design results of every model in which a non-HSS member carries torsion are
-quarantined (`not-covered`), however small the torsion is — "verified" is never granted on the strength of
-a check that was not made. In the generated families this is every model of `multistorey_3d`, `pipe_rack`
-and `diaphragm_frame` and the `stair_frame` models of levels 3 and 4 (their I-shaped beams and columns
-carry compatibility torsion). In the 50 generated models examined (seeds 0 and 1 of every family and
-level) no pipe and no box carries a torsional moment — they are pin-ended braces, struts and posts — so the
-implemented part of H3 changes nothing for these models. What would change it is the owner's to decide
-(questions Q34 and Q126 in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md); the readings taken in H3.1 and H3.2 are
-Q136 to Q142).
+verified design reference.** Section H3.3 limits stresses under torsion (Eq. H3-7, H3-8) and needs a
+buckling stress "determined by analysis" (Eq. H3-9), for which the Specification has no expression. With
+`analysis.torsion: "uniform"` the analysis does not produce the warping stresses at all; with
+`"warping"` it produces the bimoment and the two parts of the torque, and the design layer can compute
+the elastic stresses of an I-shape from them (`design.demands.torsional_stresses_i`: warping normal
+stress at the flange tips, warping shear stress in the flange, St. Venant shear stress in flange and
+web — **computed quantities only**, attached to the record as information). **H3.3 itself is not
+implemented with either option**: when the section applies, which stresses enter, how it stands beside
+H1 and Chapter G, and what F_cr of Eq. H3-9 is, are questions on which AISC 360-22 is silent and which
+are with the project owner ([OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)). An I-shape or a built-up box with a
+torsional moment therefore gets, as before, either `notChecked` or, below the engine's own threshold, an
+advisory record whose clause is `H3.3 (not implemented); engine screening rule`
+([LIMITS.md](../LIMITS.md) 3.4). Its items are `Sec. H3.3` and `engine rule: screening rule`; neither is
+in the registry. **Decision under the tier F rule, which is unchanged:** a used check that is
+`notChecked`, or that cites an item without coverage, fails the tier; the screening record is such a
+check whenever the torsional moment is more than a round-off number. So the design results of every
+model in which a non-HSS member carries torsion are quarantined (`not-covered`), however small the
+torsion is and whichever torsion option the analysis used — "verified" is never granted on the strength
+of a check that was not made. In the generated families this is every model of `multistorey_3d`,
+`pipe_rack` and `diaphragm_frame` and the `stair_frame` models of levels 3 and 4 (their I-shaped beams
+and columns carry compatibility torsion). In the 50 generated models examined (seeds 0 and 1 of every
+family and level) no pipe and no box carries a torsional moment — they are pin-ended braces, struts and
+posts — so the implemented part of H3 changes nothing for these models.
+
+*Evidence prepared, not credited.* Example H.6 (W10×49 under an eccentric midspan load) is the only
+Design Example with torsion in a member that is not an HSS. `tests/test_torsion_stresses.py` reproduces
+its torsional stresses in two ways under the one 1 % policy: (i) from mechanics end to end — the
+engine's warping analysis, then the stress formulas with the section constants the example prints: of
+the 17 printed values compared (16 stresses and sums of Tables H.6-1A/B and the service rotation), 8 are
+within 1 % and 9 are not (warping normal stress +1.90 % and +1.72 %, largest normal stress +1.22 % and
++1.35 %, St. Venant flange stress −1.34 % LRFD, largest shear stress −1.20 % LRFD, warping shear stress
+at the support +1.24 % and +1.33 %, rotation +6.20 %); they are expected failures with the diagnosis:
+the example reads its torsion functions from charts of AISC Design Guide 9 (not opened) to two figures
+(0.09, 0.44, 0.28, 0.50, 0.22 where the exact solution gives 0.0955, 0.4478, 0.2775, 0.5000, 0.2225);
+(ii) from the example's own chart values: the stress formulas reproduce all ten printed torsional
+stresses within 0.47 %. The tolerance is unchanged. **None of this is in the registry** — the tests are
+outside the files it is derived from — and whether any of it may count as tier-F coverage of Eq. H3-7
+and H3-8 is one of the open decisions (OPEN_QUESTIONS.md). What would change the status of these
+models is the owner's to decide (questions Q34 and Q126 and the warping-torsion questions there; the
+readings taken in H3.1 and H3.2 are Q136 to Q142).
 
 **Coverage now.** 71 of the 90 clause items of the registry are fully covered. Not covered: torsional
 buckling strength (Eq. E4-1, E4-2: the Design Examples print only the elastic stress), slender round
@@ -433,7 +505,7 @@ tests, which feed the section properties the example prints and need no database
 | H.4 | W10×33 | used | the engine's second-order analysis against the printed B_1 M |
 | H.5A, H.5B | HSS6×4×1/4, HSS5.000×0.250 | used | torsional strength with the listed h/t, D/t and torsional constant C; the member carries an end torque (the examples have no load) |
 | H.5C | HSS6×4×1/4 | used in part | shear and flexural strengths end to end. The input format has no distributed torsional member load, so the interaction of Eq. H3-6 is reproduced in `tests/test_design_combined.py` from the force diagrams of the example (printed section values), not end to end |
-| H.6 | W10×49 | not usable | Section H3.3 is not implemented; the example takes its torsional stresses from charts of AISC Design Guide 9 (not opened) |
+| H.6 | W10×49 | not used for the registry | Section H3.3 is not implemented. The torsional stresses are reproduced outside the registry in `tests/test_torsion_stresses.py`, with printed section constants: from the example's own chart readings (AISC Design Guide 9, not opened) all ten within 0.47 %; from the engine's warping analysis end to end 9 of 17 printed values miss the 1 % policy (expected failures with the diagnosis) |
 | Part III (III-13/14, III-96/97) | W16×26, W24×55 | used | shear by Section G2.1(b); outside Chapters D to H, added because no example there prints such a strength |
 
 ## 3. Problem library
@@ -476,7 +548,7 @@ list items by index; `"document": "design"` selects the design document) or a na
 | extractor | arguments | value |
 |---|---|---|
 | `bucklingFactor` | `combination`, `mode` (1 = lowest) | positive buckling factor |
-| `memberStation` | `combination`, `member`, `quantity` (N, Vy, Vz, T, My, Mz, ux, uy, uz), `x` or `relative`, `side` (`left`/`right` at a point load) | value **at a result station** (no interpolation) |
+| `memberStation` | `combination`, `member`, `quantity` (N, Vy, Vz, T, My, Mz, ux, uy, uz; for a member with warping torsion also rx, psi, B, Tsv, Tw), `x` or `relative`, `side` (`left`/`right` at a point load) | value **at a result station** (no interpolation) |
 | `memberExtreme` | `combination`, `member`, `quantity`, `kind` (`max`, `min`, `absmax`) | extreme over the result stations |
 | `nodeDisplacement` | `combination`, `node`, `dof` | |
 | `reaction` | `combination`, `node`, `component` | force by the support on the structure |
@@ -598,7 +670,7 @@ and must fail (tier C; the translators hold only the *unloaded* DOFs without sti
 | A, targets derived here | relative 10⁻⁶ (absolute for a zero target) | the target |
 | B, published targets | see below | the target |
 | C | 10⁻⁶ + error bounds of the two results compared (CROSSCHECK.md 1.3); a solver is eligible up to a bound of 5·10⁻³ | model-wide scales of `crosscheck.compare` |
-| D | the tolerance stored with each invariant; superposition and reciprocity 10⁻⁹; station statics 10⁻⁹ (linear) / 10⁻⁶ (iterated); station integration 10⁻⁶ | station checks: largest station force / moment / member displacement of the combination |
+| D | the tolerance stored with each invariant; superposition and reciprocity 10⁻⁹; station statics 10⁻⁹ (linear) / 10⁻⁶ (iterated); station integration 10⁻⁶ (also for the warping-torsion check) | station checks: largest station force / moment / member displacement of the combination; warping torsion: as stated under tier D |
 | E | bitwise / 10⁻⁸ / 10⁻⁶ / 10⁻⁵ as in the table of tier E | model-wide scales |
 | diagnosis | eigenvalue ≤ 10⁻⁹ counts as zero; Kφ residual ≤ 2·10⁻⁶ (the record gives directions to 6 decimals) | unit-diagonal matrix; \|K\|\|φ\| |
 
@@ -629,7 +701,18 @@ measured two orders of magnitude slower in this project's environment.
 
 ## 7. Limits
 
-* Tier A covers a straight member line parallel to a global axis; no frames.
+* Tier A covers a straight member line parallel to a global axis; no frames. With warping torsion the
+  torsion oracle resolves kL = L·√(GJ/EC_w) up to 500.
+* **Warping torsion.** A model with a warping-fixed or continuous warping end, or with torque inside a
+  warping member, cannot pass tier C and is not publishable as verified; the same holds for any model
+  with a distributed torque load. For such a model in a frame the evidence is tier D (station
+  integration of the torsion equations and bimoment balance, from the engine's own stored end values)
+  and tier E (member split); an independent solution of the frame with warping exists only for straight
+  member lines (tier A). Tier D's torsion check integrates between the stored twists and rates of twist
+  of the two member ends: it shows that the station values of a member satisfy the torsion equations
+  and the joint conditions; it does not recompute the end values, which no foreign solver cross-checks
+  for such a model. The joint rule is re-implemented in the verification layer from its written
+  statement; an error in the statement itself would be common to both implementations.
 * Tier C needs OpenSeesPy and PyNite installed; without them nothing can be verified. The fixed-end forces
   and the parallel-member decomposition used by both translators are shared code (verified against the
   ODE oracle, CROSSCHECK.md 5): an error there would be common to both foreign routes.

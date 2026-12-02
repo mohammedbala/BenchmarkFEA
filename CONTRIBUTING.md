@@ -76,7 +76,7 @@ runs them.
 
 | File | Written by |
 |---|---|
-| `src/benchfea/schema/benchfea-input-1.0.schema.json` | `python3 -m benchfea.schema.build_schema` |
+| `src/benchfea/schema/benchfea-input-1.1.schema.json` (the schema of format 1.0 stays as published) | `python3 -m benchfea.schema.build_schema` |
 | `docs/INPUT_REFERENCE.md` | `python3 tools/build_input_reference.py` |
 | `src/benchfea/verify/design_coverage.json` | `python3 tools/build_design_coverage.py` (with your shapes database present it is rebuilt in full; without it the stored entries that need the database are kept and reported as not recomputed). **If the set of covered clause items changes, the dataset has to be rebuilt:** the case key carries a digest of that set (`versions.designCoverage`), and `tests/test_dataset.py` fails until `data/` is rebuilt |
 | `examples/expected.json`, the result tables in `examples/*.md`, `examples/01_simple_beam.yaml` | `python3 tools/build_examples.py` |

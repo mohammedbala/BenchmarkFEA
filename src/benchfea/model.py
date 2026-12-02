@@ -34,7 +34,7 @@ DOF_INDEX = {name: k for k, name in enumerate(DOFS)}
 RIGID = math.inf                      # end-connection stiffness of an unreleased DOF
 
 __all__ = ["Model", "Node", "Support", "Material", "Section", "Member", "Constraint", "NodalLoad",
-           "MemberPointLoad", "MemberDistributedLoad", "SelfWeight", "SupportDisplacement", "LoadCase",
+           "MemberPointLoad", "MemberDistributedLoad", "MemberDistributedTorque", "SelfWeight", "SupportDisplacement", "LoadCase",
            "Combination", "NotionalLoad", "AnalysisOptions", "DesignParams", "DeflectionLimit", "DefaultUsed",
            "Resolved", "SectionProps", "build_model", "local_triad", "DOFS", "DOF_INDEX", "RIGID"]
 
@@ -64,6 +64,8 @@ class Support:
     node: str
     fixed: tuple[bool, ...]           # 6 flags, DOFS order: displacement prescribed (0 unless a load imposes one)
     spring: tuple[float, ...]         # 6 spring stiffnesses to ground (N/mm, N*mm/rad); 0 = none
+    warping: str = "free"             # "free" | "fixed": warping of the "auto" member ends at this node
+    #                                   (read only when analysis.torsion == "warping")
 
 
 @dataclass(frozen=True)
@@ -109,6 +111,8 @@ class Member:
     offset_j: np.ndarray
     k_end_i: tuple[float, ...]        # 6 connection stiffnesses at end i, local DOFS order:
     k_end_j: tuple[float, ...]        #   RIGID (inf) = not released, 0.0 = fully released, k = partial spring
+    warping_i: str = "auto"           # warping at end i / j: "auto" | "free" | "fixed" (read only when
+    warping_j: str = "auto"           #   analysis.torsion == "warping"; resolved by benchfea.solve.warping)
 
     @property
     def has_releases(self) -> bool:
@@ -151,6 +155,15 @@ class MemberDistributedLoad:
     member: str
     w1: np.ndarray                    # (3,) intensity at x1 in LOCAL axes, N per mm of member length
     w2: np.ndarray                    # (3,) intensity at x2 (linear in between); projection already applied
+    x1: float                         # mm from the flexible start
+    x2: float
+
+
+@dataclass(frozen=True)
+class MemberDistributedTorque:
+    member: str
+    m1: float                         # torque per mm of member length about LOCAL +x at x1, N*mm/mm
+    m2: float                         # at x2 (linear in between)
     x1: float                         # mm from the flexible start
     x2: float
 
@@ -209,6 +222,7 @@ class AnalysisOptions:
     reduction_factor: float
     tau_b: Any                        # "computed" | "none" | float
     reduction_members: tuple[str, ...] | None     # None = all members
+    torsion: str = "uniform"          # "uniform" | "warping" (format 1.1)
 
 
 @dataclass(frozen=True)
@@ -302,6 +316,13 @@ def build_model(source) -> Model:
             value = list(value)             # plain JSON data in the report
         used.append(DefaultUsed(path, value, reason))
 
+    minor = int(str(d["formatVersion"]).split(".")[1])
+
+    def knows(feature: str) -> bool:
+        """Does the file's declared format version have this field?  (The default of a field the file
+        could not have set is not reported: a 1.0 file means exactly what it meant.)"""
+        return minor >= D.ADDED_IN_MINOR[feature]
+
     vertical = d["conventions"]["verticalAxis"]
     for key, val in D.CONVENTIONS.items():
         if key not in d["conventions"]:
@@ -310,7 +331,7 @@ def build_model(source) -> Model:
     # ---- analysis options
     an = d.get("analysis") or {}
     for key, val in D.ANALYSIS.items():
-        if key not in an:
+        if key not in an and (f"analysis.{key}" not in D.ADDED_IN_MINOR or knows(f"analysis.{key}")):
             default(f"/analysis/{key}", val, D.ANALYSIS_REASONS[key])
     opt = {**D.ANALYSIS, **{k: v for k, v in an.items() if k in D.ANALYSIS}}
     buck = an.get("buckling") or {}
@@ -331,7 +352,8 @@ def build_model(source) -> Model:
         opt["maxIterations"], opt["alpha"], opt["equilibriumTolerance"], opt["pivotTolerance"],
         opt["geometryTolerance"], tuple(buck.get("combinations", ())), buck.get("modes", D.BUCKLING["modes"]),
         sr.get("factor", D.STIFFNESS_REDUCTION["factor"]), sr.get("tauB", D.STIFFNESS_REDUCTION["tauB"]),
-        tuple(sr["members"]) if "members" in sr else None)
+        tuple(sr["members"]) if "members" in sr else None, opt["torsion"])
+    warping_on = analysis.torsion == "warping"
 
     # ---- nodes, supports
     nodes = {nid: Node(nid, k, np.array([n["x"], n["y"], n.get("z", 0.0)], float))
@@ -345,8 +367,11 @@ def build_model(source) -> Model:
         base = {"fixed": DOFS, "pinned": DOFS[:3], "roller": (vdof,)}.get(s.get("type"), ())
         spec = {dof: ("fixed" if dof in base else "free") for dof in DOFS}
         spec.update(s.get("dofs") or {})
+        if warping_on and "warping" not in s:
+            default(pointer("supports", nid, "warping"), D.WARPING_SUPPORT, D.WARPING_SUPPORT_REASON)
         supports[nid] = Support(nid, tuple(spec[k] == "fixed" for k in DOFS),
-                                tuple(float(spec[k]["spring"]) if isinstance(spec[k], dict) else 0.0 for k in DOFS))
+                                tuple(float(spec[k]["spring"]) if isinstance(spec[k], dict) else 0.0 for k in DOFS),
+                                s.get("warping", D.WARPING_SUPPORT))
 
     # ---- materials
     any_self_weight = any(ld["type"] == "selfWeight" for c in d["loadCases"].values() for ld in c.get("loads", ()))
@@ -419,8 +444,15 @@ def build_model(source) -> Model:
                 out.append(float(v["spring"]) if isinstance(v, dict) else (0.0 if v else RIGID))
             return tuple(out)
 
+        wp = m.get("warping") or {}
+        if warping_on and sections.warping_capable(secs[m["section"]].family, secs[m["section"]].Cw)[0] \
+                and mtype == "frame":
+            for end_name in ("i", "j"):
+                if end_name not in wp:
+                    default(f"{base}/warping/{end_name}", D.WARPING_MEMBER_END, D.WARPING_MEMBER_END_REASON)
         members[mid] = Member(mid, mtype, m["i"], m["j"], m["section"], m["material"], start, end, length, R,
-                              o_i, o_j, stiff("i"), stiff("j"))
+                              o_i, o_j, stiff("i"), stiff("j"), wp.get("i", D.WARPING_MEMBER_END),
+                              wp.get("j", D.WARPING_MEMBER_END))
 
     # ---- constraints
     constraints = {}
@@ -463,6 +495,11 @@ def build_model(source) -> Model:
                 if "positionType" not in ld:
                     default(f"{base}/positionType", "relative", "positions are fractions of the flexible length")
                 scale = 1.0 if ld.get("positionType", "relative") == "absolute" else mem.length
+                if t == "memberTorque":
+                    x2 = ld["end"] * scale if "end" in ld else mem.length
+                    loads.append(MemberDistributedTorque(mem.id, float(ld["m1"]), float(ld.get("m2", ld["m1"])),
+                                                         ld.get("start", 0.0) * scale, min(x2, mem.length)))
+                    continue
                 direction = ld["direction"]
                 if direction in AXIS:
                     unit_global = AXIS[direction]

@@ -2,7 +2,10 @@
 
 DOF spaces
 ----------
-nodal      all ``6 * n_nodes`` DOFs, ``Model.dof`` numbering.
+nodal      all ``6 * n_nodes`` DOFs, ``Model.dof`` numbering (``Structure.n6`` of them).
+warping    shared rates of twist of members with warping torsion (``analysis.torsion = "warping"``),
+           numbered after the nodal ones: ``Structure.n = n6 + n_warping``.  They are never slaves, never
+           supported and never loaded; with uniform torsion there are none and ``n == n6``.
 retained   nodal DOFs that are not slaves of a constraint; ``u = T u_r`` (master-slave transformation,
            THEORY.md section 4).  T has an identity row for every retained DOF.
 free       retained DOFs that are neither fixed by a support nor inactive.
@@ -67,10 +70,12 @@ class Solution:
 
 
 class Structure:
-    def __init__(self, model, elements: dict[str, MemberElement]):
+    def __init__(self, model, elements: dict[str, MemberElement], n_warping: int = 0):
         self.model = model
         self.elements = elements
-        n = self.n = model.n_dof
+        self.n6 = model.n_dof
+        self.nw = int(n_warping)
+        n = self.n = self.n6 + self.nw
         self.node_ids = list(model.nodes)
         self.xyz = np.array([nd.xyz for nd in model.nodes.values()], float).reshape(-1, 3)
         self.size = float(np.linalg.norm(np.ptp(self.xyz, axis=0))) if len(self.xyz) else 0.0
@@ -83,6 +88,8 @@ class Structure:
         self.warnings: list[str] = []
         self._constraints()
         self._inactive()
+        # kind of every DOF: 0 = translation (force row), 1 = rotation (moment row), 2 = warping (bimoment row)
+        self.kind = np.concatenate([np.tile([0, 0, 0, 1, 1, 1], self.n6 // 6), np.full(self.nw, 2)]).astype(int)
         r = self.retained
         self.fixed_r = np.flatnonzero(self.fixed[r])
         self.free_r = np.flatnonzero(~self.fixed[r] & ~self.inactive[r])
@@ -181,10 +188,22 @@ class Structure:
         nodal global DOFs, e.g. ``G.T @ kg_local @ G``) to assemble anything else."""
         K = np.zeros((self.n, self.n))
         for mid, e in self.elements.items():
-            k = e.k_global if matrices is None else matrices.get(mid)
+            if matrices is None:
+                k = e.k_assembled if self.nw else e.k_global
+            else:
+                k = matrices.get(mid)
             if k is not None:
-                K[np.ix_(e.dofs, e.dofs)] += k
+                d = e.dofs if len(k) == len(e.dofs) else e.xdofs    # a 12x12 matrix has no warping part
+                K[np.ix_(d, d)] += k
         return K
+
+    def pad(self, nodal: np.ndarray) -> np.ndarray:
+        """A copy of a nodal vector (``n6``) as a vector on all DOFs (``n``): zeros on the warping DOFs."""
+        if len(nodal) == self.n:
+            return nodal.copy()
+        out = np.zeros(self.n)
+        out[:len(nodal)] = nodal
+        return out
 
     def stiffness(self) -> np.ndarray:
         """Elastic nodal stiffness: members + support springs."""
@@ -262,7 +281,7 @@ class Structure:
     # -------------------------------------------------------------- inactive DOFs
     def check_inactive_loads(self, nodal: np.ndarray):
         """A load on a DOF without any stiffness cannot be carried: refuse with a diagnosis."""
-        hit = np.flatnonzero(self.inactive & (nodal != 0.0))
+        hit = np.flatnonzero(self.inactive[:len(nodal)] & (nodal != 0.0))
         if not len(hit):
             return
         modes = []

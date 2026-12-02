@@ -36,7 +36,7 @@ import numpy as np
 
 from ..crosscheck.prepare import prepare
 
-__all__ = ["station_statics", "station_deflections"]
+__all__ = ["station_statics", "station_deflections", "station_torsion"]
 
 _EPS_X = 1.0e-9                      # two positions closer than this (relative to L) are the same point
 #: Scales: the largest station force and the largest station moment of the combination.  Only so that a
@@ -130,6 +130,8 @@ def station_statics(model, results, tol_linear: float, tol_iterated: float) -> d
             pts = [(kind, np.asarray(vec, float) * loads_scale, float(xs) + float(x[0])) for kind, vec, xs in pm.points]
             dsts = [(np.asarray(w1, float) * loads_scale, np.asarray(w2, float) * loads_scale,
                      float(a) + float(x[0]), float(b) + float(x[0])) for w1, w2, a, b in pm.dists]
+            trqs = [(float(m1) * loads_scale, float(m2) * loads_scale, float(a) + float(x[0]), float(b) + float(x[0]))
+                    for m1, m2, a, b in pm.torques]
             U = np.asarray(mr.displacements, float)
             moments_ok = True
             if second_m and any(abs(w1[0]) + abs(w2[0]) > 0.0 for w1, w2, _, _ in dsts):
@@ -185,6 +187,10 @@ def station_statics(model, results, tol_linear: float, tol_iterated: float) -> d
                                 iv = np.trapezoid(dd[:, 0] * wx, x[idx])
                                 iw = np.trapezoid(dd[:, 1] * wx, x[idx])
                                 Mv -= np.array([0.0, iw, -iv])
+                for m1, m2, a, b in trqs:                      # torque line load: T' = -m
+                    e = min(xk, b)
+                    if e > a:
+                        Mv[0] -= (m1 + 0.5 * (m2 - m1) * (e - a) / (b - a)) * (e - a)
                 skip_m = not moments_ok or lever_missing
                 if lever_missing and moments_ok:
                     moments_ok = False
@@ -439,3 +445,207 @@ def station_deflections(model, results, tol: float) -> dict:
             worst_all = {**worst, "combination": cid}
     return {"passed": not failed and not not_evaluated, "failed": failed, "notEvaluated": not_evaluated,
             "largest": worst_all, "combinations": per_combo, "members": n_members}
+
+
+# ====================================================================================== warping torsion
+def station_torsion(model, results, tol: float) -> dict:
+    """Warping torsion (``analysis.torsion = "warping"``) recomputed from the finished results, without
+    solver code (docs/THEORY.md 18: phi' = psi, E Cw psi' = B, B' = G J psi - T, T' = -m).
+
+    Per combination and member whose results hold a torsion record:
+
+    * the stiffnesses G J and E Cw recorded against the model data (reduction factor included);
+    * the resolved warping condition of both ends against the joint rule re-implemented in
+      ``benchfea.crosscheck.warping``;  B = 0 at a free end, psi = 0 at a fixed end, the end bimoments
+      against the station values, the bimoment reaction of a warping-fixed support;
+    * at a shared warping degree of freedom: both member ends have the same psi, and their bimoment
+      actions balance (no external bimoment exists);
+    * the twist of the member axis at each end against the rotation of the node (unless the twist
+      connection of that end is released or a spring);
+    * at every station  Tsv = G J psi  and  T = Tsv + Tw;
+    * station integration: the four equations above are integrated between the first and the last
+      station as a boundary value problem (``benchfea.oracle.TorsionLine``; a forward initial value
+      problem would amplify round-off by exp(k L)) with the twists and rates of twist of the two end
+      stations and the torque loads from the load definitions, and compared at EVERY station: twist,
+      rate of twist, bimoment, torque (hence Tsv and Tw).  A member with both ends free and no torque
+      load is compared with the closed statement of uniform torsion instead (B = Tw = 0, psi = T / GJ,
+      twist linear).
+
+    Differences are relative to the size the largest torque of the combination gives on the member with
+    the largest such value: twist T L / GJ, rate of twist T / GJ, bimoment T min(L, 1/k); torques to the
+    largest station moment of the combination.  Returns the same structure as :func:`station_statics`."""
+    from ..crosscheck.warping import warping_conditions
+    from ..oracle import OracleError, TorsionLine
+
+    failed, not_evaluated, per_combo = [], [], {}
+    worst_all = {"value": 0.0}
+    n_members = 0
+    if getattr(model.analysis, "torsion", "uniform") != "warping":
+        return {"passed": True, "failed": [], "notEvaluated": [], "largest": worst_all, "combinations": {},
+                "members": 0, "applies": False}
+    xyz = np.array([nd.xyz for nd in model.nodes.values()], float)
+    size = float(np.linalg.norm(xyz.max(axis=0) - xyz.min(axis=0))) if len(xyz) else 1.0
+    size = size if size > 0.0 else 1.0
+    rule = warping_conditions(model)
+    for cid, cres in results.combinations.items():
+        alpha = float(getattr(cres, "alpha", 1.0) or 1.0)
+        p = prepare(model, cid, tau_b=dict(getattr(cres, "tau_b", {}) or {}), extra_nodal_loads={})
+        fs = max((float(np.abs(mr.forces[:, :3]).max(initial=0.0)) for mr in cres.members.values()), default=0.0)
+        ms = max((float(np.abs(mr.forces[:, 3:]).max(initial=0.0)) for mr in cres.members.values()), default=0.0)
+        ms = max(ms, _FLOOR * fs * size, 1e-300)
+        worst = {"value": 0.0}
+
+        def note(value, where, quantity):
+            if value > worst["value"]:
+                worst.update(value=float(value), where=where, quantity=quantity, tolerance=tol)
+
+        def check(value, where, quantity, text):
+            note(value, where, quantity)
+            if not value <= tol:
+                failed.append(f"{cid}: {where}: {text} ({value:.2e}, tolerance {tol:.0e})")
+
+        with_torsion = {mid: mr for mid, mr in cres.members.items() if getattr(mr, "torsion", None) is not None}
+        # a member the rule lets warp must hold a torsion record, and no other member may
+        for mid in model.members:
+            expected = (mid, "i") in rule
+            if expected != (mid in with_torsion):
+                failed.append(f"{cid}: member {mid}: " + ("no torsion record although the member can warp"
+                                                          if expected else "a torsion record although the member "
+                                                                           "keeps uniform torsion"))
+        if not with_torsion:
+            per_combo[cid] = {**worst, "tolerance": tol}
+            continue
+        # scales
+        tt = max(float(np.abs(mr.forces[:, 3]).max(initial=0.0)) for mr in with_torsion.values())
+        tt = max(tt, _FLOOR * ms)
+        rs = ps = bs = 0.0
+        geo = {}
+        for mid, mr in with_torsion.items():
+            pm = p.members[mid]
+            GJ, EC = float(pm.G * pm.J), float(pm.ECw)
+            k = np.sqrt(GJ / EC)
+            geo[mid] = (GJ, EC, k)
+            tr = mr.torsion
+            rs = max(rs, tt * pm.L / GJ, float(np.abs(tr.rx).max(initial=0.0)))
+            ps = max(ps, tt / GJ, float(np.abs(tr.psi).max(initial=0.0)))
+            bs = max(bs, tt * min(pm.L, 1.0 / k), float(np.abs(tr.B).max(initial=0.0)))
+        end_of = {}                                           # (member, end) -> (psi, bimoment action)
+        for mid, mr in with_torsion.items():
+            n_members += 1
+            tr, pm, mm = mr.torsion, p.members[mid], model.members[mid]
+            GJ, EC, k = geo[mid]
+            x = np.asarray(mr.x, float)
+            T = np.asarray(mr.forces, float)[:, 3]
+            rx, psi, B, Tsv, Tw = (np.asarray(v, float) for v in (tr.rx, tr.psi, tr.B, tr.Tsv, tr.Tw))
+            where = f"member {mid}"
+            check(max(abs(tr.GJ - GJ) / GJ, abs(tr.ECw - EC) / EC), where, "stiffness",
+                  "G J or E Cw recorded differs from the model data")
+            # ---- end conditions against the rule
+            mine = (rule[(mid, "i")][0], rule[(mid, "j")][0])
+            if tuple(tr.warping) != mine:
+                failed.append(f"{cid}: {where}: resolved warping conditions {tuple(tr.warping)} differ from the rule "
+                              f"{mine}")
+                continue
+            ends = ((0, "i", -1.0), (-1, "j", 1.0))
+            for row, end, sgn in ends:
+                c = mine[0 if end == "i" else 1]
+                w_end = float(tr.end_bimoments[0 if end == "i" else 1])
+                check(abs(w_end - sgn * B[row]) / bs, f"{where} end {end}", "end bimoment",
+                      "the end bimoment differs from the station bimoment")
+                if c == "free":
+                    check(abs(B[row]) / bs, f"{where} end {end}", "bimoment at a free end", "B is not zero")
+                elif c == "fixed":
+                    check(abs(psi[row]) / ps, f"{where} end {end}", "rate of twist at a fixed end", "psi is not zero")
+                    node = mm.i if end == "i" else mm.j
+                    sup = model.supports.get(node)
+                    stated = mm.warping_i if end == "i" else mm.warping_j
+                    if stated == "auto" and sup is not None and getattr(sup, "warping", "free") == "fixed":
+                        got = (getattr(cres, "bimoment_reactions", {}) or {}).get(node, {}).get(f"{mid}:{end}")
+                        if got is None:
+                            failed.append(f"{cid}: {where} end {end}: no bimoment reaction recorded at the "
+                                          f"warping-fixed support {node}")
+                        else:
+                            check(abs(float(got) - w_end) / bs, f"{where} end {end}", "bimoment reaction",
+                                  "the bimoment reaction differs from the end bimoment")
+                end_of[(mid, end)] = (float(psi[row]), w_end)
+                # twist of the member axis against the node rotation
+                kk = mm.k_end_i if end == "i" else mm.k_end_j
+                if kk[3] == np.inf:
+                    un = np.asarray(cres.displacements[model.nodes[mm.i if end == "i" else mm.j].index], float)
+                    check(abs(float(np.asarray(mm.R, float)[0] @ un[3:]) - rx[row]) / rs, f"{where} end {end}",
+                          "twist of the member end", "the twist differs from the rotation of the node")
+            # ---- algebraic relations at every station
+            check(float(np.abs(Tsv - GJ * psi).max()) / ms, where, "Tsv = G J psi", "Tsv differs from G J psi")
+            check(float(np.abs(T - Tsv - Tw).max()) / ms, where, "T = Tsv + Tw", "T differs from Tsv + Tw")
+            # ---- station integration
+            x0 = float(x[0])
+            L = float(x[-1] - x0)
+            pts = [(float(xs), float(vec[0]) / alpha) for kind, vec, xs in pm.points if kind == "moment" and vec[0]]
+            dst = [(float(a), float(b), float(m1) / alpha, float(m2) / alpha) for m1, m2, a, b in pm.torques]
+            if mine == ("free", "free") and not pts and not dst:
+                # uniform torsion: B = Tw = 0, psi = T / GJ, twist linear
+                d = max(float(np.abs(B).max()) / bs, float(np.abs(Tw).max()) / ms,
+                        float(np.abs(psi - T / GJ).max()) / ps,
+                        float(np.abs(rx - (rx[0] + (T[0] / GJ) * (x - x0))).max()) / rs)
+                check(d, where, "uniform torsion of a member with free warping ends",
+                      "the station values differ from uniform torsion")
+                continue
+            eps = _EPS_X * max(L, 1e-300)
+            try:
+                line = TorsionLine(L, GJ, EC)
+                # the rigid twist of the member is taken out (it would set the scale of the integration)
+                line.support(0.0, rotation=0.0).support(L, rotation=float(rx[-1] - rx[0]))
+                line.warping(0.0, "fixed", psi=float(psi[0])).warping(L, "fixed", psi=float(psi[-1]))
+                for xs, M in pts:
+                    if eps < xs < L - eps:
+                        line.point(xs, M)
+                for a, b, m1, m2 in dst:
+                    line.dist(a, b, m1, m2)
+                sol = line.solve()
+            except OracleError as e:
+                not_evaluated.append(f"{cid}: {where}: the torsion equations could not be integrated ({e})")
+                continue
+            # a concentrated torque exactly at a member end: the end station holds the limit from outside
+            # the load or from inside it (as the stations of any point load do); both are candidates
+            jump0 = sum(M for xs, M in pts if xs <= eps)
+            jumpL = sum(M for xs, M in pts if xs >= L - eps)
+            worst_here = (0.0, "", 0)
+            for kst in range(len(x)):
+                xs = min(max(float(x[kst]) - x0, 0.0), L)
+                cand = []
+                for side in (-1, +1):
+                    if (side < 0 and xs <= eps) or (side > 0 and xs >= L - eps):
+                        continue
+                    o = sol.state(xs, side)
+                    shifts = [0.0]
+                    if xs <= eps and jump0:
+                        shifts.append(jump0)                   # T(0-) = T(0+) + M
+                    if xs >= L - eps and jumpL:
+                        shifts.append(-jumpL)                  # T(L+) = T(L-) - M
+                    for dT in shifts:
+                        cand.append(max(((abs(o[0] + rx[0] - rx[kst]) / rs, "twist"), (abs(o[1] - psi[kst]) / ps, "psi"),
+                                         (abs(o[2] - B[kst]) / bs, "B"), (abs(o[3] + dT - T[kst]) / ms, "T"),
+                                         (abs(GJ * o[1] - Tsv[kst]) / ms, "Tsv"),
+                                         (abs(o[3] + dT - GJ * o[1] - Tw[kst]) / ms, "Tw"))))
+                d, q = min(cand)
+                if d > worst_here[0]:
+                    worst_here = (d, q, kst)
+            d, q, kst = worst_here
+            note(d, f"{where} at x = {x[kst]:.6g} mm", q)
+            if d > tol:
+                failed.append(f"{cid}: {where} at x = {x[kst]:.6g} mm: {q} differs from the integrated torsion "
+                              f"equations by {d:.2e} (tolerance {tol:.0e})")
+        # ---- shared warping degrees of freedom
+        for key, (c, partner) in rule.items():
+            if c != "continuous" or key > partner or key not in end_of or partner not in end_of:
+                continue
+            (psi_a, w_a), (psi_b, w_b) = end_of[key], end_of[partner]
+            where = f"members {key[0]}:{key[1]} and {partner[0]}:{partner[1]}"
+            check(abs(psi_a - psi_b) / ps, where, "shared rate of twist", "the two ends do not have the same psi")
+            check(abs(w_a + w_b) / bs, where, "bimoment balance", "the bimoments at the shared warping degree of "
+                                                                  "freedom do not balance")
+        per_combo[cid] = {**worst, "tolerance": tol}
+        if worst["value"] > worst_all["value"]:
+            worst_all = {**worst, "combination": cid}
+    return {"passed": not failed and not not_evaluated, "failed": failed, "notEvaluated": not_evaluated,
+            "largest": worst_all, "combinations": per_combo, "members": n_members, "applies": True}

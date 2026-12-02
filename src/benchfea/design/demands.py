@@ -135,3 +135,67 @@ def member_demands(model, results, design_member_id: str, purpose: str | None = 
             x, f = member_stations(model, results.combinations[cid], design_member_id)
             out[cid] = demand_from_stations(x, f, cid)
     return out
+
+
+# ============================================================================== stresses of warping torsion
+# COMPUTED QUANTITIES ONLY.  Nothing below is a limit state, a pass/fail statement or a check of a clause:
+# AISC 360-22 H3.3 is not implemented (docs/OPEN_QUESTIONS.md: when it applies, which stresses enter and
+# what Fcr of Eq. H3-9 is are open questions).
+def torsional_stresses_i(B, Tsv, Tw, *, J: float, Cw: float, Wno: float, Sw1: float, tf: float, tw: float) -> dict:
+    """Elastic stresses of a doubly symmetric I-shape under torsion with restrained warping, from the
+    bimoment ``B`` and the two parts of the torque (scalars or arrays; any consistent units):
+
+        sigma_w        = |B| Wno / Cw          warping normal stress at the four flange tips (+ at two
+                                               diagonally opposite tips, - at the other two)
+        tau_w          = |Tw| Sw1 / (Cw tf)    warping shear stress in the flange at the web junction
+        tau_t_flange   = |Tsv| tf / J          St. Venant shear stress at the surface of the flange
+        tau_t_web      = |Tsv| tw / J          St. Venant shear stress at the surface of the web
+
+    Derived in :func:`benchfea.design.section.i_torsion_constants` (warping) and in the docstring of
+    ``aisc360_22.h_combined`` (St. Venant: tau = T t / J in each rectangle of an open section).
+    Magnitudes; the signed distribution over the section is not returned."""
+    B, Tsv, Tw = (np.abs(np.asarray(v, float)) for v in (B, Tsv, Tw))
+    return {"sigma_w": B * Wno / Cw, "tau_w": Tw * Sw1 / (Cw * tf), "tau_t_flange": Tsv * tf / J,
+            "tau_t_web": Tsv * tw / J}
+
+
+def member_torsion(model, combination_result, design_member_id: str):
+    """Torsion of a design member whose analysis members ALL have a warping-torsion record
+    (``analysis.torsion = "warping"``): ``{"x", "B", "Tsv", "Tw"}`` along the design member (the
+    stations of :func:`member_stations`), else ``None``."""
+    p = model.design_members[design_member_id]
+    first = model.members[p.members[0]]
+    xs, cols = [], {"B": [], "Tsv": [], "Tw": []}
+    for mid in p.members:
+        r = combination_result.members[mid]
+        t = getattr(r, "torsion", None)
+        if t is None:
+            return None
+        xs.append(float(np.linalg.norm(model.members[mid].start - first.start)) + np.asarray(r.x, float))
+        for name in cols:
+            cols[name].append(np.asarray(getattr(t, name), float))
+    return {"x": np.concatenate(xs), **{k: np.concatenate(v) for k, v in cols.items()}}
+
+
+def member_torsional_stresses(model, combination_result, design_member_id: str):
+    """The stresses of :func:`torsional_stresses_i` at the stations of a design member, or ``None`` when
+    the member has no warping-torsion record or its section is not an I-shape with the dimensions d, bf,
+    tf, tw.  Section constants: J and Cw as the model's section holds them (the listed values for a named
+    shape), Wno and Sw1 from the dimensions (:func:`benchfea.design.section.i_torsion_constants`).
+    Returns ``{"x", "sigma_w", "tau_w", "tau_t_flange", "tau_t_web", "constants": {...}}`` in internal
+    units (N, mm)."""
+    from .section import i_torsion_constants
+    t = member_torsion(model, combination_result, design_member_id)
+    if t is None:
+        return None
+    sec = model.sections[model.members[model.design_members[design_member_id].members[0]].section]
+    dims = sec.dims or {}
+    if not all(k in dims for k in ("d", "bf", "tf", "tw")) or not (sec.Cw and sec.Cw > 0.0 and sec.J > 0.0):
+        return None
+    c = i_torsion_constants(dims["d"], dims["bf"], dims["tf"])
+    out = torsional_stresses_i(t["B"], t["Tsv"], t["Tw"], J=float(sec.J), Cw=float(sec.Cw), Wno=c["Wno"],
+                               Sw1=c["Sw1"], tf=float(dims["tf"]), tw=float(dims["tw"]))
+    out["x"] = t["x"]
+    out["constants"] = {"J": float(sec.J), "Cw": float(sec.Cw), "Wno": c["Wno"], "Sw1": c["Sw1"],
+                        "tf": float(dims["tf"]), "tw": float(dims["tw"])}
+    return out

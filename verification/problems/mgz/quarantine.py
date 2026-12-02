@@ -207,4 +207,45 @@ QUARANTINE = {
         "and -5.583) and of the printed antisymmetric-part equations u_b = 7.050, u_c = 7.058 mm (the source prints "
         "7.085 and 7.093); combined they give 4.852, 7.058, -5.557, 9.248 mm, which agree with the engine within "
         "0.04 %." + _CONFIRMED,
+    "ex-7-4-shaft-warping-restrained":
+        "13 of 14 targets missed, by 3e-3 to 6e-2 relative (tolerances 7e-4 to 1e-2). Engine (exact member) against "
+        "print, in the source's units: end twist 0.5176 against 0.515 T L / GJ; end rate of twist 0.7338 against 0.727 "
+        "T / GJ; bimoment at the fixed end -0.4824 against -0.484 T L; twist at L/4, L/2, 3L/4 0.0509, 0.1740, 0.3370 "
+        "against 0.050, 0.174, 0.335; T_sv / T at L/4, L/2, 3L/4, L 0.3744, 0.5894, 0.6998, 0.7338 against 0.352, "
+        "0.591, 0.716, 0.727 (T_wr / T is the complement). Cause: source value is an approximation with a stated "
+        "method and no stated error bound - ONE element whose twist is a cubic polynomial, of which the source says "
+        "on p. 191 that it does not satisfy internal equilibrium and that the accuracy falls with the order of the "
+        "derivative. Evidence (verification/derive/mgz_warping_diagnosis.py: a member built here by virtual work on "
+        "a cubic twist field, numerical quadrature): one such member gives 0.5148, 0.7269 and T_sv / T = 0.3520, "
+        "0.5905, 0.7155, 0.7269 - the printed numbers to the printed digits; four such members give 0.5176, 0.7337, "
+        "-0.4824, the engine's values. The printed bimoment -0.484 is the product of the source's rounded matrix "
+        "entries and rounded end values (-1.600 x 0.515 + 0.467 x 0.727 = -0.4845; the unrounded one-member value is "
+        "-0.4852). The three printed twist labels are NOT the values of the source's own printed cubic with its "
+        "printed end values (0.0464, 0.1666, 0.3323); they lie near the exact values, and 0.335 fits neither: an "
+        "inconsistency of the figure that is not resolved here. The engine's values for this model are confirmed "
+        "by the ODE oracle (tier A problems derived/warping-*: the same member theory to 1e-11) and by tier D; "
+        "tier C cannot represent a warping-fixed end.",
+    "ex-7-5-three-shafts-twist":
+        "1 of 6 targets missed: W14x68 with warping restrained, engine 2.0899 against the printed 2.08 (rel 4.8e-3, "
+        "tolerance 2.4e-3). The other five reproduce (6.5204, 4.0375, 2.4097 warping free; 1.9646 and 1.9278 "
+        "restrained, against 6.52, 4.04, 2.41, 1.96, 1.93). Cause: the printed 2.08 is the ONE-element value of "
+        "Example 7.4 (0.515 T L / GJ = 2.079e-3 T), not a four-element value as the example states. Evidence "
+        "(verification/derive/mgz_warping_diagnosis.py): one cubic member gives 2.0785, four give 2.0899 (the exact "
+        "value to five digits, which would print as 2.09); for the other two shapes the four-member values 1.9271 "
+        "and 1.9645 round to the printed 1.93 and 1.96, while one member would give 1.87 for the W8x67. The engine's "
+        "member theory is confirmed by the ODE oracle (tier A problems derived/warping-*).",
+    "ex-7-6-quarter-point-torque-twist":
+        "All 6 targets missed by a factor of about 4: engine theta_x GJ / (T L) = 0.03449, 0.04053, 0.02504 (warping "
+        "free) and 0.00817, 0.00946, 0.00382 (warping fixed) at L/4, L/2, 3L/4, against the printed 0.139, 0.164, "
+        "0.101 and 0.033, 0.038, 0.015; printed / engine = 4.03, 4.05, 4.03, 4.04, 4.02, 3.92. The T_sv / T labels of "
+        "the same example reproduce (problem ex-7-6-quarter-point-torque-st-venant), and they exclude the printed "
+        "twists under the printed normalisation: T_sv = G J theta' lies between 0.163 T and 0.088 T on the first "
+        "quarter of the length, so theta_x (L/4) GJ / (T L) lies between 0.022 and 0.041 - not 0.139. A twist axis "
+        "normalised by the element length L/4 of the source's four-element model instead of L would explain a factor "
+        "of exactly 4: the engine's values times 4 are 0.1380, 0.1621, 0.1001 and 0.0327, 0.0378, 0.0153, which "
+        "reproduces the three warping-fixed labels but still differs from the three warping-free labels by 0.7 to "
+        "1.2 % (more than half a unit of their last digit); four cubic members give the same values as the exact "
+        "member to four digits (verification/derive/mgz_warping_diagnosis.py), so the approximation of the source "
+        "does not explain that remainder. The normalisation of the figure is not resolved; the labels are entered as "
+        "printed and nothing is rescaled to make them agree.",
 }

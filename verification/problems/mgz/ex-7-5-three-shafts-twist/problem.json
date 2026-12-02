@@ -1,0 +1,93 @@
+{
+ "id": "ex-7-5-three-shafts-twist",
+ "title": "Three shafts of equal weight under an end torque: end twist, warping free and warping restrained",
+ "tier": "B",
+ "source": {
+  "work": "McGuire, W., Gallagher, R. H., Ziemian, R. D., Matrix Structural Analysis",
+  "edition": "2nd edition (copyright 2014 R. D. Ziemian)",
+  "location": "Example 7.5, figure of (theta_x / T) x 10^3",
+  "pages": "p. 193",
+  "notes": "input data and targets read on the cited pages; nothing of the source is reproduced"
+ },
+ "basis": "published",
+ "analysis": "Torsion with restrained warping (analysis.torsion = 'warping'; input format 1.1). The source prints only J and Cw of the shapes; A, Iy, Iz are placeholders that do not enter the torsion of a straight member (A = 20 in^2, I = 100 in^4). E = 29,000 ksi, nu = 0.3, so G = E / 2.6 as in the source's alpha. Members along +X; the source's angle of twist is the member's rx, its rate of twist is psi, T_sv is G J psi. The engine's member is the exact solution of the torsion equation with warping (docs/THEORY.md 18); the source uses an approximate element (cubic twist; it says so on p. 191). Three shafts of L = 136 in: W8x67 (J = 5.06 in^4, Cw = 1440 in^6), W14x68 (3.02, 5380), W24x68 (1.87, 9430); printed alpha = 0.040, 0.250, 0.709. Left end: twist fixed, and warping either fixed ('warping restrained', members *.r) or free ('warping free', members *.f); torque T at the free right end. Six separate members in one model. The figure gives (theta_x / T) x 10^3, taken in rad per kip in (the free-end values 6.52, 4.04, 2.41 are L / GJ in these units); numeric instance T = 1000 kip in, so that the end twist in rad is the printed number. The source's values are those of four elements with a cubic twist per member. Targets: the six end twists labelled in the first figure.",
+ "targets": [
+  {
+   "extract": "nodeDisplacement",
+   "node": "b2f",
+   "dof": "rx",
+   "value": 6.52,
+   "unit": "rad",
+   "tolerance": {
+    "rel": 0.0007668711656441718
+   },
+   "precisionNote": "printed \"6.52\"; tolerance = half a unit in the last printed digit; (theta_x / T) x 10^3 at L, W24x68, warping free",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "nodeDisplacement",
+   "node": "b1f",
+   "dof": "rx",
+   "value": 4.04,
+   "unit": "rad",
+   "tolerance": {
+    "rel": 0.0012376237623762376
+   },
+   "precisionNote": "printed \"4.04\"; tolerance = half a unit in the last printed digit; (theta_x / T) x 10^3 at L, W14x68, warping free",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "nodeDisplacement",
+   "node": "b0f",
+   "dof": "rx",
+   "value": 2.41,
+   "unit": "rad",
+   "tolerance": {
+    "rel": 0.002074688796680498
+   },
+   "precisionNote": "printed \"2.41\"; tolerance = half a unit in the last printed digit; (theta_x / T) x 10^3 at L, W8x67, warping free",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "nodeDisplacement",
+   "node": "b2r",
+   "dof": "rx",
+   "value": 1.96,
+   "unit": "rad",
+   "tolerance": {
+    "rel": 0.0025510204081632655
+   },
+   "precisionNote": "printed \"1.96\"; tolerance = half a unit in the last printed digit; (theta_x / T) x 10^3 at L, W24x68, warping restrained",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "nodeDisplacement",
+   "node": "b1r",
+   "dof": "rx",
+   "value": 2.08,
+   "unit": "rad",
+   "tolerance": {
+    "rel": 0.002403846153846154
+   },
+   "precisionNote": "printed \"2.08\"; tolerance = half a unit in the last printed digit; (theta_x / T) x 10^3 at L, W14x68, warping restrained",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  },
+  {
+   "extract": "nodeDisplacement",
+   "node": "b0r",
+   "dof": "rx",
+   "value": 1.93,
+   "unit": "rad",
+   "tolerance": {
+    "rel": 0.0025906735751295338
+   },
+   "precisionNote": "printed \"1.93\"; tolerance = half a unit in the last printed digit; (theta_x / T) x 10^3 at L, W8x67, warping restrained",
+   "sign": "torque and twist about +x of the member, as in the source's figure"
+  }
+ ],
+ "status": "quarantined",
+ "quarantine": {
+  "diagnosis": "1 of 6 targets missed: W14x68 with warping restrained, engine 2.0899 against the printed 2.08 (rel 4.8e-3, tolerance 2.4e-3). The other five reproduce (6.5204, 4.0375, 2.4097 warping free; 1.9646 and 1.9278 restrained, against 6.52, 4.04, 2.41, 1.96, 1.93). Cause: the printed 2.08 is the ONE-element value of Example 7.4 (0.515 T L / GJ = 2.079e-3 T), not a four-element value as the example states. Evidence (verification/derive/mgz_warping_diagnosis.py): one cubic member gives 2.0785, four give 2.0899 (the exact value to five digits, which would print as 2.09); for the other two shapes the four-member values 1.9271 and 1.9645 round to the printed 1.93 and 1.96, while one member would give 1.87 for the W8x67. The engine's member theory is confirmed by the ODE oracle (tier A problems derived/warping-*)."
+ },
+ "limitsNote": "Three of the six members have a warping-fixed end: tier C cannot represent the model (docs/CROSSCHECK.md 3.6)."
+}

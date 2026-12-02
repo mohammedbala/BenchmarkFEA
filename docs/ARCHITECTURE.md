@@ -226,7 +226,7 @@ results = analyze(model, strict=True)      # Results, internal units
 
 | module | content |
 |---|---|
-| `solve.beam` | `SectionFlex`, `SpanLoads(points, dists)`, `integrate(L, flex, loads, s_start, y_start) -> Integration` (`.at(x, side)`): closed-form integration of the member equations, segment by segment |
+| `solve.beam` | `SectionFlex`, `SpanLoads(points, dists, torques)`, `integrate(L, flex, loads, s_start, y_start) -> Integration` (`.at(x, side)`): closed-form integration of the member equations, segment by segment |
 | `solve.element` | `build_element(model, member, factors=None, active=True) -> MemberElement` (`k_local`, `G`, `k_global`, `dofs`, `fixed_end(loads)`, `equivalent_nodal_loads(loads)`, `recover(u_nodes, loads, stations) -> MemberRecovery`), `StiffnessFactors(axial, flexural, torsional, shear)`, `cantilever_flexibility`, `release_stiffness`, `rigid_transfer` |
 | `solve.loads` | `LoadSet(nodal, prescribed, member)`, `case_loads`, `combine`, `combination_loads`, `applied_resultant`, `member_load_positions` |
 | `solve.system` | `Structure(model, elements)`: `T`, `retained`, `free_r`, `fixed_r`, `inactive`, `assemble(matrices=None)`, `stiffness()`, `reduce(K)`, `factorize(K) -> Factor`, `solve(factor, F, prescribed) -> Solution(u, reactions, constraint_forces, F, residual)` |
@@ -234,6 +234,8 @@ results = analyze(model, strict=True)      # Results, internal units
 | `solve.invariants` | `model_checks`, `solution_checks`, `superposition_check(model)`, `reciprocity_check(model, pairs=None)` |
 | `solve.analysis` | `analyze`, `LinearAnalysis(model, elements=None)` (`factor`, `case`, `combination_loads`, `load_vector`, `solve_loads`, `recover`, `checks`, `result`), `ANALYSIS_TYPES`, `station_layout`, `unsupported_features` |
 | `solve.errors` | `ModelRefused(ModelInvalid)`, `MechanismDiagnosis`, `MechanismMode`, `NodeParticipation` |
+| `solve.torsion` | warping torsion of one member (THEORY 18): `stiffness(GJ, ECw, L)` (exact 4x4), `fixed_end(GJ, ECw, L, points, dists)`, `TorsionMember(GJ, ECw, L, points, dists)` (`K`, `f`, `state(d) -> TorsionState`), `TorsionState.at(x, side) -> TorsionValues(phi, psi, B, Tsv, Tw, T)`; numbers only, no model |
+| `solve.warping` | `resolve(model) -> WarpingMap` (the joint rule: resolved condition, partner and shared DOF of every member end), `refined_map` (subdivided members), `TorsionLink` (the member with warping-free ends and twist releases condensed), `member_state(model, results, combination, member)` (torsion field of a finished analysis at any position). With warping, `Structure(model, elements, n_warping)` has `n = n6 + n_warping` DOFs and an element carries `torsion`, `wdofs`, `xdofs`, `k_assembled` |
 
 * **Dispatch**: `ANALYSIS_TYPES[combination.analysis_type](LinearAnalysis, combination) -> CombinationResult`;
   `"firstOrder"` and `"secondOrder"` are registered. A nonlinear module adds its entry and
@@ -544,9 +546,11 @@ and (solver) `stability.mechanism`.
   (thin-walled), all shear areas (simple definitions, not Cowper coefficients)
   are approximations — see the table in `benchfea/sections.py`; `overrides`
   replaces any of them. Box sections have sharp corners.
-* No distributed moments, no thermal loads, no member loads on rigid offsets,
-  no tapered members, no warping torsion in analysis, no chained constraints,
-  no inclined supports.
+* No distributed bending moments (a distributed torque about the member axis
+  exists since format 1.1), no thermal loads, no member loads on rigid offsets,
+  no tapered members, no chained constraints, no inclined supports. Warping
+  torsion in the analysis is an option of format 1.1 (`analysis.torsion:
+  "warping"`, off by default; LIMITS.md 1.9, THEORY.md 18).
 * Computed tau_b uses P_ns = F_y A (gross area). AISC 360-22 C2.3 defines
   P_ns = F_y A_e for slender-element sections; the effective area is not
   evaluated at this layer.

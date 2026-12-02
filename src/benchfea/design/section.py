@@ -367,3 +367,32 @@ def _inertia(A, I, r):
 
 def _radius(A, I, r):
     return r if r is not None else (math.sqrt(I / A) if I is not None else None)
+
+
+# ============================================================================== torsion constants of the I-shape
+def i_torsion_constants(d: float, bf: float, tf: float) -> dict:
+    """Section constants of a doubly symmetric I-shape for the stresses of warping torsion, from the
+    dimensions (thin-wall idealisation: flanges as rectangles bf x tf at y = +-ho/2, no fillets):
+
+        ho   = d - tf                 distance between the flange mid-lines
+        Wno  = ho bf / 4              normalised warping function at the flange tips
+        Sw1  = ho bf^2 tf / 16        warping statical moment at the flange-web junction
+        Cw   = tf bf^3 ho^2 / 24      warping constant (the formula of ``benchfea.sections.i_shape``)
+
+    Derivation (docs/THEORY.md 18; twist phi about the centroid, x along the member, s along the flange
+    from the web; a prime is d/dx).  The flange at y = +-ho/2 moves in its own plane by +-(ho/2) phi;
+    with no shear strain of the mid-surface the axial displacement is u = -omega phi' with the warping
+    function omega = (ho/2) s on the flanges and 0 on the web, largest at the tips s = bf/2:
+    Wno = ho bf / 4.  Normal stress sigma = -E omega phi''; bimoment B = E Cw phi'' with
+    Cw = int omega^2 dA = 2 tf (ho/2)^2 int_{-bf/2}^{bf/2} s^2 ds = tf bf^3 ho^2 / 24, so
+    |sigma| = |B| omega / Cw.  Longitudinal equilibrium of the flange outstand beyond s gives the shear
+    flow  tau tf = E (d3 phi / dx3) int_s^{bf/2} omega tf ds;  it is largest at the junction s = 0, where
+    the integral is Sw1 = (ho/2) tf (bf/2)^2 / 2 = ho bf^2 tf / 16.  With the warping torque
+    Tw = -E Cw (d3 phi / dx3):  |tau| = |Tw| Sw1 / (Cw tf).
+
+    These are property formulas for the model's section, like the others of this project: for a rolled
+    shape they differ from the values a shapes database lists (fillets, and the listed constants are
+    computed for the actual outline); ``tests/test_torsion_stresses.py`` measures the difference where the
+    user's database is present."""
+    ho = d - tf
+    return {"ho": ho, "Wno": ho * bf / 4.0, "Sw1": ho * bf ** 2 * tf / 16.0, "Cw": tf * bf ** 3 * ho ** 2 / 24.0}

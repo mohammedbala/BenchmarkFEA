@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..problems import ModelUnstable, Problem, pointer
-from ..results import CombinationResult, InvariantCheck, InvariantsReport, MemberResult
+from ..results import CombinationResult, InvariantCheck, InvariantsReport, MemberResult, TorsionResult
 from . import invariants as inv
 from .beam import SpanLoads
 from .beamcolumn import BeamColumn, axial_state
@@ -36,6 +36,7 @@ from .element import TRUSS_TYPES, StiffnessFactors, build_element, section_flex
 from .loads import LoadSet, applied_resultant, combine
 from .refine import piece_stations, refine, split_loads
 from .system import Structure
+from .warping import refined_map
 
 __all__ = ["NonlinearSolver", "CombinationRefused", "verdict_only", "notional_forces", "tau_b", "needs_nonlinear",
            "ONE_SIDED", "SUBDIVISION_START", "SUBDIVISION_MAX", "KH_TARGET", "KH_LIMIT", "SLACK_TOL"]
@@ -221,9 +222,11 @@ class NonlinearSolver:
         key = (frozenset(slack), tuple(sorted(tau.items())) if combination.stiffness_reduction else None)
         if key not in self._linear_cache:
             model = self.model
+            wm = self.la.warping
             self._linear_cache[key] = LinearAnalysis(model, {
-                mid: build_element(model, m, self._factors(mid, combination, tau), active=mid not in slack)
-                for mid, m in model.members.items()})
+                mid: build_element(model, m, self._factors(mid, combination, tau), active=mid not in slack,
+                                   warp=wm.spec(mid))
+                for mid, m in model.members.items()}, warping=wm)
         return self._linear_cache[key]
 
     def first_order(self, combination, loads, slack) -> _State:
@@ -243,7 +246,9 @@ class NonlinearSolver:
             tau = new
         else:
             converged = False
-        return _State(False, sol.u, sol.reactions, sol.constraint_forces, rec, tau, la.checks(loads, sol, rec).checks,
+        n6 = la.structure.n6                                 # the shared warping DOFs are not nodal results
+        return _State(False, sol.u[:n6], sol.reactions[:n6], sol.constraint_forces[:n6], rec, tau,
+                      la.checks(loads, sol, rec).checks,
                       converged=converged, iterations=len(history), history=history, linear=la, sol=sol, rec=rec,
                       n_extreme=ext)
 
@@ -292,6 +297,7 @@ class NonlinearSolver:
         mesh = refine(model, self._divisions(combination, loads, slack, first, varying, level, boost), unsplit=slack)
         rmodel = mesh.model
         rloads = split_loads(mesh, loads)
+        wm = mesh.warping = self._piece_warping(mesh, loads)
         owner = {pid: mid for mid, ids in mesh.pieces.items() for pid in ids}
         nb = mesh.n_dof_base
         empty = SpanLoads()
@@ -317,7 +323,7 @@ class NonlinearSolver:
                 if mid in slack:
                     elems[pid] = build_element(rmodel, pm, fct, active=False)
                 else:
-                    elems[pid] = BeamColumn.build(rmodel, pm, rloads.member.get(pid), Ns[pid], fct)
+                    elems[pid] = BeamColumn.build(rmodel, pm, rloads.member.get(pid), Ns[pid], fct, warp=wm.spec(pid))
             state = (mesh, rloads, dict(Ns), dict(tau))
             bad = sorted({owner[pid] for pid, e in elems.items() if isinstance(e, BeamColumn) and not e.stable})
             if bad:
@@ -327,7 +333,7 @@ class NonlinearSolver:
                                 + ("; truss-type member(s) " + ", ".join(struts) + " are pin-ended struts with the "
                                    "Iy, Iz of their section (THEORY 10.6): check that these are real values"
                                    if struts else ""), *state[:2], state, it)
-            st = Structure(rmodel, elems)
+            st = Structure(rmodel, elems, wm.n)
             Km = st.assemble()
             K = Km.copy()
             K[np.diag_indices(st.n)] += st.spring
@@ -336,15 +342,15 @@ class NonlinearSolver:
             except ModelUnstable as e:
                 raise _Critical("the tangent stiffness K + Kg of the structure is not positive definite",
                                 mesh, rloads, state, it, e) from None
-            F = rloads.nodal.copy()
+            F = st.pad(rloads.nodal)
             for pid, e in elems.items():
-                F[e.dofs] += e.equivalent_nodal_loads(rloads.member.get(pid, empty))
+                F[e.xdofs] += e.equivalent_loads_x(rloads.member.get(pid, empty))
             st.check_inactive_loads(rloads.nodal)
             sol = st.solve(fac, F, rloads.prescribed)
             new_ns, ext = {}, {}
             for pid, e in elems.items():
                 if isinstance(e, BeamColumn):
-                    r = e.recover(sol.u[e.dofs])
+                    r = e.recover(sol.u[e.dofs]) if not len(e.wdofs) else e.recover(sol.u[e.dofs], u_warp=sol.u[e.wdofs])
                     new_ns[pid] = r.n_start
                     lo, hi = ext.get(owner[pid], (math.inf, -math.inf))
                     ext[owner[pid]] = (min(lo, r.n_min), max(hi, r.n_max))
@@ -370,6 +376,7 @@ class NonlinearSolver:
             return self._iterate(combination, loads, slack, first, varying, level, boost * 4.0)
         # ---- final recovery at the stations, mapped back to the original members
         recs, members = {}, {}
+        base = self.la.warping
         for mid, ids in mesh.pieces.items():
             stations = self.la.stations[mid]
             if mid in slack:
@@ -378,14 +385,35 @@ class NonlinearSolver:
                 continue
             where = piece_stations(mesh.bounds[mid], stations)
             forces, disp = np.zeros((len(stations), 6)), np.zeros((len(stations), 6))
+            warps = base.spec(mid) is not None               # the member's torsion can include warping
+            tors = {name: np.zeros(len(stations)) for name in ("rx", "psi", "B", "Tsv", "Tw")} if warps else None
             for k, pid in enumerate(ids):
                 e = elems[pid]
                 loc = [(x, side) for _, x, side in where[k]]
-                r = recs[pid] = e.recover(sol.u[e.dofs], loc, checks=True)
+                r = recs[pid] = (e.recover(sol.u[e.dofs], loc, checks=True) if not len(e.wdofs)
+                                 else e.recover(sol.u[e.dofs], loc, checks=True, u_warp=sol.u[e.wdofs]))
                 for row, (n, _, _) in enumerate(where[k]):
                     forces[n], disp[n] = r.forces[row], r.displacements[row]
+                    if warps and r.torsion is not None:
+                        for name in tors:
+                            tors[name][n] = getattr(r.torsion, name)[row]
             ends = np.concatenate([recs[ids[0]].end_forces[:6], recs[ids[-1]].end_forces[6:]])
-            members[mid] = _Recovery(ends, np.array([x for x, _ in stations]), forces, disp)
+            torsion = None
+            if warps:
+                spec, e0 = base.spec(mid), elems[ids[0]]
+                if e0.torsion is not None:                   # through the warping member, piece by piece
+                    w = np.array([recs[ids[0]].torsion.end_bimoments[0], recs[ids[-1]].torsion.end_bimoments[1]])
+                    torsion = TorsionResult(spec[:2], e0.torsion.GJ, e0.torsion.ECw, tors["rx"], tors["psi"],
+                                            tors["B"], tors["Tsv"], tors["Tw"], w)
+                else:                                        # both ends free, no torque inside: St. Venant IS exact
+                    gj = 1.0 / e0.flex.torsion
+                    f = self._factors(mid, combination, tau)
+                    mat, sec = model.materials[model.members[mid].material], model.sections[model.members[mid].section]
+                    T = forces[:, 3]
+                    torsion = TorsionResult(spec[:2], gj, mat.E * sec.Cw * (f.torsional if f else 1.0),
+                                            disp[:, 3].copy(), T / gj, np.zeros(len(T)), T.copy(), np.zeros(len(T)),
+                                            np.zeros(2))
+            members[mid] = _Recovery(ends, np.array([x for x, _ in stations]), forces, disp, torsion)
         checks = second_order_checks(st, Km, fac, rloads, sol, elems, recs)
         out = _State(True, sol.u[:nb].copy(), sol.reactions[:nb].copy(), sol.constraint_forces[:nb].copy(), members,
                      tau, checks, converged=converged, iterations=len(history), history=history,
@@ -398,6 +426,21 @@ class NonlinearSolver:
                 f"{last['displacementChange']:.2e}, axial-force change {last['axialForceChange']:.2e} "
                 f"(tolerance {tol:.1e})")
         return out
+
+    def _piece_warping(self, mesh, loads=None):
+        """Warping map of a refined mesh.  A member with both warping ends free and no torque inside keeps
+        the St. Venant member in all its pieces (its warping member IS the St. Venant member), so that
+        such a model is analysed exactly as with uniform torsion."""
+        base = self.la.warping
+        if not base.active:
+            return base
+        plain = []
+        for mid in mesh.pieces:
+            spec = base.spec(mid)
+            span = loads.member.get(mid) if loads is not None else None
+            if spec is not None and spec[:2] == ("free", "free") and not (span and span.has_torque):
+                plain.append(mid)
+        return refined_map(mesh, base, plain)
 
     # -------------------------------------------------------- beyond the critical load
     def _critical_factor(self, combination, crit: _Critical, slack):
@@ -417,10 +460,11 @@ class NonlinearSolver:
                     elems[pid] = build_element(rmodel, pm, fct, active=False)
                     continue
                 ax = axial_state(rloads.member.get(pid) or SpanLoads(), Ns[pid], float(pm.length))
-                elems[pid] = BeamColumn.build(rmodel, pm, None, 0.0, fct, axial=tuple(lam * a for a in ax))
+                elems[pid] = BeamColumn.build(rmodel, pm, None, 0.0, fct, axial=tuple(lam * a for a in ax),
+                                              warp=mesh.warping.spec(pid))
                 if not elems[pid].stable:
                     return False
-            st = Structure(rmodel, elems)
+            st = Structure(rmodel, elems, mesh.warping.n)
             K = st.assemble()
             K[np.diag_indices(st.n)] += st.spring
             Kff = st.reduce(K)[np.ix_(st.free_r, st.free_r)]
@@ -671,6 +715,11 @@ class NonlinearSolver:
         members = {mid: MemberResult(r.end_forces / a, np.asarray(r.x, float).copy(), r.forces / a,
                                      r.displacements[:, :3] / a, active=mid not in slack)
                    for mid, r in state.members.items()}
+        extra = {}
+        if self.la.warping.active:
+            from .analysis import warping_results
+            extra = warping_results(self.la.warping, members,
+                                    {mid: getattr(r, "torsion", None) for mid, r in state.members.items()}, scale=a)
         solver: dict = {}
         if combination.analysis_type == "secondOrder":
             solver["secondOrder"] = {
@@ -704,7 +753,7 @@ class NonlinearSolver:
             combination.id, combination.analysis_type, state.u.reshape(-1, 6) / a, state.reactions.reshape(-1, 6) / a,
             members, converged=state.converged, iterations=state.iterations, alpha=a, tau_b=dict(state.tau),
             invariants=InvariantsReport(list(state.checks)), warnings=warnings,
-            constraint_forces=state.constraint_forces.reshape(-1, 6) / a, solver=solver)
+            constraint_forces=state.constraint_forces.reshape(-1, 6) / a, solver=solver, **extra)
 
 
 @dataclass
@@ -713,6 +762,7 @@ class _Recovery:
     x: np.ndarray
     forces: np.ndarray
     displacements: np.ndarray
+    torsion: object = None
 
 
 def _rel(err: float, scale: float) -> float:
@@ -762,7 +812,6 @@ def second_order_checks(structure, K_members, factor, loads: LoadSet, solution, 
     axial force acting through the transverse displacements, and the rigid-arm terms."""
     model = structure.model
     tol = float(model.analysis.equilibrium_tolerance)
-    n = structure.n
     Lc = structure.size if structure.size > 0.0 else 1.0
     out = []
     kmax = float(np.abs(K_members).max()) if K_members.size else 0.0
@@ -770,10 +819,12 @@ def second_order_checks(structure, K_members, factor, loads: LoadSet, solution, 
     out.append(InvariantCheck("stiffness symmetry", sym, inv.SYMMETRY_TOL, sym <= inv.SYMMETRY_TOL,
                               "max |K - K^T| / max |K| of the assembled tangent stiffness (elastic + geometric)"))
     B = inv.rigid_body_modes(structure.xyz)[:, :3]
-    trans = (np.arange(n) % 6) < 3
+    if structure.nw:                                         # a rigid translation has no rate of twist
+        B = np.vstack([B, np.zeros((structure.nw, 3))])
+    trans, rots = structure.kind == 0, structure.kind == 1
     num, den = np.abs(K_members @ B), np.abs(K_members) @ np.abs(B)
     rb = 0.0
-    for rows in (trans, ~trans):
+    for rows in (trans, rots) + ((structure.kind == 2,) if structure.nw else ()):
         if rows.any():
             rb = max(rb, inv._ratio(float(num[rows].max()), float(den[rows].max())))
     out.append(InvariantCheck("rigid-body modes", rb, inv.RIGID_BODY_TOL, rb <= inv.RIGID_BODY_TOL,
@@ -790,7 +841,7 @@ def second_order_checks(structure, K_members, factor, loads: LoadSet, solution, 
                               "backward error of the last solve: max |K_ff u_f - rhs| / max (|K_ff| |u_f| + |rhs|)"))
     # ---- global equilibrium
     R, A = applied_resultant(model, loads)
-    react = solution.reactions.reshape(-1, 6)
+    react = solution.reactions[:structure.n6].reshape(-1, 6)
     Rr, Ar = np.zeros(6), np.zeros(6)
     for k in range(len(react)):
         f, mo = react[k, :3], react[k, 3:]
@@ -801,9 +852,11 @@ def second_order_checks(structure, K_members, factor, loads: LoadSet, solution, 
         Ar[3:] += np.abs(mo) + np.abs(arm)
     geo, geo_abs = np.zeros(3), np.zeros(3)
     u = solution.u
-    g = loads.nodal + solution.reactions + solution.constraint_forces
-    absum = np.abs(loads.nodal) + np.abs(solution.reactions) + np.abs(solution.constraint_forces)
+    nodal = structure.pad(loads.nodal) if structure.nw else loads.nodal
+    g = nodal + solution.reactions + solution.constraint_forces
+    absum = np.abs(nodal) + np.abs(solution.reactions) + np.abs(solution.constraint_forces)
     fc = mc = dc = rc = fs = ms = ds = rs = 0.0
+    twist = []
     dres = dscale = 0.0
     for pid, e in elems.items():
         rec = recs[pid]
@@ -820,15 +873,23 @@ def second_order_checks(structure, K_members, factor, loads: LoadSet, solution, 
             ds, rs = max(ds, float(np.abs(rec.displacements[:, :3]).max())), max(rs, float(np.abs(rec.displacements[:, 3:]).max()))
         g[e.dofs] -= fn
         absum[e.dofs] += np.abs(fn)
+        if len(e.wdofs):                                     # bimoments at the shared warping DOFs
+            g[e.wdofs] -= rec.warping_forces
+            absum[e.wdofs] += np.abs(rec.warping_forces)
         fc, mc = max(fc, float(np.abs(rec.force_closure[:3]).max())), max(mc, float(np.abs(rec.force_closure[3:]).max()))
-        dc, rc = max(dc, float(np.abs(rec.disp_closure[:3]).max())), max(rc, float(np.abs(rec.disp_closure[3:]).max()))
+        dc = max(dc, float(np.abs(rec.disp_closure[:3]).max()))
+        if rec.twist_scale > 0.0:                            # warping piece: round-off floor as in invariants.py
+            twist.append((max(abs(float(rec.disp_closure[3])), abs(rec.psi_closure) * e.length), rec.twist_scale))
+            rc = max(rc, float(np.abs(rec.disp_closure[4:]).max()))
+        else:
+            rc = max(rc, float(np.abs(rec.disp_closure[3:]).max()))
         fs, ms = max(fs, float(np.abs(rec.end_forces[[0, 1, 2, 6, 7, 8]]).max())), max(ms, float(np.abs(rec.end_forces[[3, 4, 5, 9, 10, 11]]).max()))
     tot = R + Rr
     tot[3:] -= geo
     fscale = max(float(A[:3].max()), float(Ar[:3].max()))
     mscale = max(float(A[3:].max()), float(Ar[3:].max()), float(geo_abs.max()))
     fscale, mscale = max(fscale, mscale / Lc), max(mscale, fscale * Lc)
-    Sf, Sm, Se = inv.stiffness_displacement_scale(K_members, u, Lc)             # round-off floors (invariants.py)
+    Sf, Sm, Se = inv.stiffness_displacement_scale(K_members, u, Lc, structure.n6)   # round-off floors (invariants.py)
     v = inv._ratio(float(np.abs(tot[:3]).max()), fscale, Sf, tol)
     out.append(InvariantCheck("global force equilibrium", v, tol, v <= tol,
                               "sum of applied loads + reactions (components in the undeformed axes)"))
@@ -838,23 +899,30 @@ def second_order_checks(structure, K_members, factor, loads: LoadSet, solution, 
         "second-order: applied loads + reactions about the global origin at the undeformed positions, minus the "
         "couples of the member axial forces acting through the transverse displacements of the member axis "
         "(integral of N x slope over every piece) and of the rigid end offsets"))
-    fmax, mmax = float(absum[trans].max(initial=0.0)), float(absum[~trans].max(initial=0.0))
+    fmax, mmax = float(absum[trans].max(initial=0.0)), float(absum[rots].max(initial=0.0))
     fmax, mmax = max(fmax, mmax / Lc), max(mmax, fmax * Lc)
     jf = inv._ratio(float(np.abs(g[trans]).max(initial=0.0)), fmax, Sf, tol)
-    jm = inv._ratio(float(np.abs(g[~trans]).max(initial=0.0)), mmax, Sm, tol)
-    worst = int(np.argmax(np.abs(g) / np.where(trans, max(fmax, 1e-300), max(mmax, 1e-300)))) if n else 0
+    jm = inv._ratio(float(np.abs(g[rots]).max(initial=0.0)), mmax, Sm, tol)
+    n6 = structure.n6
+    worst = int(np.argmax(np.abs(g[:n6]) / np.where(trans[:n6], max(fmax, 1e-300), max(mmax, 1e-300)))) if n6 else 0
     v = max(jf, jm)
-    out.append(InvariantCheck("joint equilibrium", v, tol, v <= tol,
-                              "nodal loads + reactions + constraint forces - second-order member end forces "
-                              "(rigid-arm terms included) at every node, internal nodes included; largest residual "
-                              f"at node {structure.node_ids[worst // 6] if n else '-'}"))
+    detail = ("nodal loads + reactions + constraint forces - second-order member end forces "
+              "(rigid-arm terms included) at every node, internal nodes included; largest residual "
+              f"at node {structure.node_ids[worst // 6] if n6 else '-'}")
+    if structure.nw:
+        wd = structure.kind == 2
+        jb = inv._ratio(float(np.abs(g[wd]).max(initial=0.0)), max(float(absum[wd].max(initial=0.0)), mmax * Lc),
+                        Sm * Lc, tol)
+        v = max(v, jb)
+        detail += "; and the sum of the member end bimoments at every shared warping degree of freedom"
+    out.append(InvariantCheck("joint equilibrium", v, tol, v <= tol, detail))
     fs, ms = max(fs, ms / Lc), max(ms, fs * Lc)
     ds, rs = max(ds, rs * Lc), max(rs, ds / Lc)
     v = max(inv._ratio(fc, fs, Sf, tol), inv._ratio(mc, ms, Sm, tol))
     out.append(InvariantCheck("member equilibrium", v, tol, v <= tol,
                               "resultants carried from end i to end j of every piece by the beam-column transfer "
                               "minus the end forces at j"))
-    v = max(inv._ratio(dc, ds), inv._ratio(rc, rs))
+    v = max([inv._ratio(dc, ds), inv._ratio(rc, rs)] + [inv._ratio(err, rs, floor, tol) for err, floor in twist])
     out.append(InvariantCheck("member compatibility", v, tol, v <= tol,
                               "displacements carried from end i to end j of every piece minus the displacement of end j"))
     v = inv._ratio(dres, max(dscale, ms * 1.0e-300), Sm, tol)

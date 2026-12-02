@@ -6,9 +6,14 @@ Buildings, August 1, 2022); page numbers are the printed "16.1-nn" numbers.
 """
 from __future__ import annotations
 
-FORMAT_VERSION = "1.0.0"          # version written by this engine
+FORMAT_VERSION = "1.1.0"          # current version of the input format (docs/FORMAT_VERSIONING.md)
 SUPPORTED_MAJOR = 1
-SUPPORTED_MINOR = 0               # highest minor version of major 1 understood
+SUPPORTED_MINOR = 1               # highest minor version of major 1 understood
+
+#: Fields added after format 1.0, as (JSON-pointer pattern, first minor version of major 1 that knows it).
+#: A file of an earlier minor version that uses one is refused (``version.feature``), and the default of
+#: such a field is reported in "defaults used" only for files that could have set it.
+ADDED_IN_MINOR = {"analysis.torsion": 1, "member.warping": 1, "support.warping": 1, "load.memberTorque": 1}
 
 VERTICAL_DETECTION_SINE = 1.0e-6  # member is "vertical" when |x_local x vertical| <= this
 
@@ -33,6 +38,7 @@ ANALYSIS = {
     "equilibriumTolerance": 1.0e-6,
     "pivotTolerance": 1.0e-10,
     "geometryTolerance": 1.0e-9,
+    "torsion": "uniform",
 }
 ANALYSIS_REASONS = {
     "type": "linear elastic first-order analysis unless a combination or this option asks for second order",
@@ -44,12 +50,19 @@ ANALYSIS_REASONS = {
     "equilibriumTolerance": "relative out-of-balance force accepted by the invariants report",
     "pivotTolerance": "relative pivot threshold below which the structure is reported as a mechanism",
     "geometryTolerance": "lengths below this fraction of the model size are treated as zero",
+    "torsion": "uniform (St. Venant) torsion: warping of the cross-section is neither restrained nor transmitted",
 }
 STIFFNESS_REDUCTION = {"factor": 0.8, "tauB": "computed"}
 STIFFNESS_REDUCTION_REASONS = {
     "factor": "0.80 on all stiffnesses (AISC 360-22 C2.3(a), p. 16.1-30)",
     "tauB": "tau_b computed from Eq. C2-2a/C2-2b with Pns = Fy*A (AISC 360-22 C2.3(b), p. 16.1-30)",
 }
+#: warping end conditions (format 1.1; only read when analysis.torsion = "warping")
+WARPING_MEMBER_END = "auto"
+WARPING_MEMBER_END_REASON = ("warping continuous with the one collinear member end of the same section, material "
+                             "and web plane at the node (no rigid offset, twist rigidly connected); free otherwise")
+WARPING_SUPPORT = "free"
+WARPING_SUPPORT_REASON = "a support does not restrain warping unless stated"
 BUCKLING = {"modes": 3}
 NOTIONAL = {"coefficient": 0.002}
 NOTIONAL_REASON = "Ni = 0.002*alpha*Yi (AISC 360-22 Eq. C2-1, p. 16.1-29)"

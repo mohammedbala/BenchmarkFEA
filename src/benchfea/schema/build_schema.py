@@ -1,8 +1,9 @@
 """Generator of the published JSON Schema (draft 2020-12).
 
 Run ``python -m benchfea.schema.build_schema`` to rewrite
-``benchfea-input-1.0.schema.json`` next to this file.  A test checks that the
-committed JSON equals the generator output.
+``benchfea-input-1.1.schema.json`` next to this file.  A test checks that the
+committed JSON equals the generator output.  (``benchfea-input-1.0.schema.json`` is the published
+schema of format 1.0 and stays as it is; format 1.1 is purely additive.)
 
 Annotation keywords used in addition to the standard vocabulary:
 
@@ -20,8 +21,8 @@ from pathlib import Path
 
 from .. import defaults as D
 
-SCHEMA_FILE = Path(__file__).with_name("benchfea-input-1.0.schema.json")
-SCHEMA_ID = "urn:benchfea:schema:input:1.0"
+SCHEMA_FILE = Path(__file__).with_name("benchfea-input-1.1.schema.json")
+SCHEMA_ID = "urn:benchfea:schema:input:1.1"
 ID_PATTERN = r"^[A-Za-z0-9_][A-Za-z0-9_.\-]*$"
 
 
@@ -130,6 +131,11 @@ def build() -> dict:
                          "apply.", ["fixed", "pinned", "roller"]),
             "dofs": obj("Per-DOF restraint in global axes. Absent: only the shorthand `type` applies.", {
                 "ux": tsup, "uy": tsup, "uz": tsup, "rx": rsup, "ry": rsup, "rz": rsup}),
+            "warping": enum("Format 1.1; only with analysis.torsion = \"warping\". Restraint of the warping of "
+                            "the member ends at this node that state \"auto\": fixed = their rate of twist is "
+                            "zero (the support carries a bimoment); free = the support does not restrain warping. "
+                            "Independent of the six DOFs. AFFECTS ANALYSIS.", ["free", "fixed"],
+                            D.WARPING_SUPPORT),
         },
         anyOf=[{"required": ["type"]}, {"required": ["dofs"]}],
         **{"x-hint": "A support needs `type` and/or `dofs`."})
@@ -206,7 +212,8 @@ def build() -> dict:
                            "length^2", examples=[0.004], **pos),
                 "Asz": num("Shear area for shear along local z. Absent: no shear deformation in that direction.",
                            "length^2", examples=[0.0065], **pos),
-                "Cw": num("Warping constant (design only; warping torsion is not analysed).", "length^6", 0.0,
+                "Cw": num("Warping constant. Used by the design checks, and by the analysis when analysis.torsion = "
+                          "\"warping\" (the member's torsion then includes warping if Cw > 0).", "length^6", 0.0,
                           minimum=0),
                 "Sy": num("Elastic section modulus about local y (design only). Absent: no value.", "length^3",
                           examples=[2.1e-4], **pos),
@@ -256,6 +263,14 @@ def build() -> dict:
             ],
         }
     trel, rrel = release("translational", "force/length"), release("rotational", "moment/rotation")
+
+    def warp_end(end):
+        return enum(f"Warping at end {end}: auto = continuous with the ONE other member end at the node that has "
+                    "the same section and material, lies on the same axis with the same web plane (roll equal "
+                    "modulo 180 degrees), has no rigid offset and whose twist is rigidly connected, both ends "
+                    "stating \"auto\"; otherwise fixed when the node's support states warping fixed, else free. "
+                    "free = no bimoment at this end. fixed = no warping (rate of twist zero) at this end.",
+                    ["auto", "free", "fixed"], D.WARPING_MEMBER_END)
     defs["endRelease"] = obj("Releases at one member end. DOFs not mentioned are rigidly connected.",
                              {"ux": trel, "uy": trel, "uz": trel, "rx": rrel, "ry": rrel, "rz": rrel})
     defs["member"] = obj(
@@ -293,6 +308,11 @@ def build() -> dict:
                     "i": vec3("Offset from node i to the flexible start.", L, default=[0, 0, 0]),
                     "j": vec3("Offset from node j to the flexible end.", L, default=[0, 0, 0]),
                 }),
+            "warping": obj(
+                "Format 1.1; only with analysis.torsion = \"warping\" and a section that can warp (doubly "
+                "symmetric I-shape, or a `properties` section with Cw > 0). Warping condition of each end of "
+                "the member. AFFECTS ANALYSIS. Absent: \"auto\" at both ends.",
+                {"i": warp_end("i"), "j": warp_end("j")}, examples=[{"i": "fixed"}]),
         },
         required=["i", "j", "section", "material"])
 
@@ -325,8 +345,8 @@ def build() -> dict:
         "type": "object", "x-unit": "n/a",
         "description": "One load. `type` selects the kind.",
         "required": ["type"],
-        "properties": {"type": enum("Kind of load.", ["nodal", "memberPoint", "memberDistributed", "selfWeight",
-                                                       "supportDisplacement"])},
+        "properties": {"type": enum("Kind of load.", ["nodal", "memberPoint", "memberDistributed", "memberTorque",
+                                                       "selfWeight", "supportDisplacement"])},
         "allOf": [
             variant("nodal", {
                 "node": idref("Loaded node id."),
@@ -358,6 +378,17 @@ def build() -> dict:
                                   "projection on the plane normal to the load direction (e.g. snow on a "
                                   "sloping rafter).", False),
             }, ["member", "direction", "w1"]),
+            variant("memberTorque", {
+                "member": {**idref("Loaded member id (a frame member)."), "examples": ["B1"]},
+                "m1": num("Format 1.1. Distributed torque about the member's local +x axis (right-hand rule) at "
+                          "`start`: moment per unit length of member.", "moment/length", examples=[0.35]),
+                "m2": num("Intensity at `end`; linear variation between. Default: m1 (uniform).", "moment/length",
+                          examples=[0.1]),
+                "start": num("Start of the loaded length.", "position", 0.0, minimum=0),
+                "end": num("End of the loaded length. Default: the member end.", "position", minimum=0,
+                           examples=[0.5]),
+                "positionType": ptype,
+            }, ["member", "m1"]),
             variant("selfWeight", {
                 "factor": num("Multiplier on the weight (unitWeight * A per unit length of flexible member).",
                               "dimensionless", 1.0),
@@ -578,6 +609,12 @@ def build() -> dict:
                               "(mechanism).", "dimensionless", A["pivotTolerance"], exclusiveMinimum=0),
         "geometryTolerance": num("Lengths smaller than this fraction of the model size count as zero.",
                                  "dimensionless", A["geometryTolerance"], exclusiveMinimum=0),
+        "torsion": enum("Format 1.1. Torsion theory of the frame members: uniform = St. Venant torsion only "
+                        "(torque = G J x rate of twist); warping = members whose section can warp (doubly "
+                        "symmetric I-shapes, `properties` sections with Cw > 0) also carry torque by restrained "
+                        "warping (E Cw), with the warping conditions of member.warping and support.warping; "
+                        "all other members keep uniform torsion. AFFECTS ANALYSIS.", ["uniform", "warping"],
+                        A["torsion"]),
         "buckling": obj("Linear (eigenvalue) buckling analysis. Absent: not performed.", {
             "combinations": idlist("Reference combinations: buckling factors multiply these loadings.", minItems=1),
             "modes": integer("Number of buckling modes per reference combination.", D.BUCKLING["modes"], minimum=1),
@@ -586,7 +623,8 @@ def build() -> dict:
             "Stiffness reduction for stability design (AISC 360-22 C2.3). Used only in combinations with "
             "stiffnessReduction = true. Absent: `factor` and `tauB` take their defaults and every member is "
             "reduced.", {
-                "factor": num("Factor applied to all member stiffnesses (EA, EI, GJ, GAs).", "dimensionless",
+                "factor": num("Factor applied to all member stiffnesses (EA, EI, GJ, GAs; with analysis.torsion = "
+                              "\"warping\" also E Cw).", "dimensionless",
                               SR["factor"], exclusiveMinimum=0, maximum=1),
                 "tauB": {"description": "Additional factor tau_b on flexural stiffness: \"computed\" (Eq. C2-2a/b "
                                         "from the member axial force, Pns = Fy*A), \"none\" (1.0), or a number.",
@@ -631,7 +669,7 @@ def build() -> dict:
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$id": SCHEMA_ID,
-        "title": "BenchFEA input file, format 1.0",
+        "title": "BenchFEA input file, format 1.1",
         "description": "Everything needed to analyse and design a 3D frame structure. Collections are objects "
                        "keyed by id, so JSON pointers such as /members/B1/section stay valid when items are "
                        "added or removed. All dimensional numbers are in the consistent units built from "
